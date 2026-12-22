@@ -1,10 +1,21 @@
 package com.example.pocketsensor
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -12,9 +23,12 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.View
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -24,13 +38,18 @@ import com.google.android.material.button.MaterialButton
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.log10
 import kotlin.math.sqrt
 
 class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private lateinit var sensorManager: SensorManager
+    private lateinit var cameraManager: CameraManager
+    private var torchCameraId: String? = null
+
     private var accelSensor: Sensor? = null
     private var magSensor: Sensor? = null
+    private var rotationVectorSensor: Sensor? = null
     private var lightSensor: Sensor? = null
     private var linearAccelSensor: Sensor? = null
     private var pressureSensor: Sensor? = null
@@ -41,11 +60,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     // UI Header & Tabs
     private lateinit var tvHeaderTitle: TextView
     private lateinit var btnKeepScreenOn: MaterialButton
-    private lateinit var panelLevel: LinearLayout
-    private lateinit var panelCompass: LinearLayout
-    private lateinit var panelLight: LinearLayout
-    private lateinit var panelVibration: LinearLayout
-    private lateinit var panelBarometer: LinearLayout
+    private lateinit var panels: List<LinearLayout>
     private lateinit var tabButtons: List<MaterialButton>
 
     // Level views
@@ -82,6 +97,25 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var btnZeroAltitude: MaterialButton
     private lateinit var btnResetAltitude: MaterialButton
 
+    // Noise (dB) views
+    private lateinit var tvDbValue: TextView
+    private lateinit var progressDb: ProgressBar
+    private lateinit var tvDbLabel: TextView
+    private lateinit var tvDbAvg: TextView
+    private lateinit var tvDbPeak: TextView
+    private lateinit var btnToggleMic: MaterialButton
+
+    // Torch / Morse views
+    private lateinit var btnTorchToggle: MaterialButton
+    private lateinit var btnSosToggle: MaterialButton
+    private lateinit var etMorseInput: EditText
+    private lateinit var tvMorsePreview: TextView
+    private lateinit var btnSendMorse: MaterialButton
+
+    // Device Info views
+    private lateinit var tvDeviceSpecs: TextView
+    private lateinit var tvSensorList: TextView
+
     // Sensor state
     private val accelValues = FloatArray(3)
     private val magValues = FloatArray(3)
@@ -99,6 +133,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var wasBalanced = false
 
     private var smoothAzimuth = 0f
+    private var isCompassInitialized = false
+    private var lastShownCompassDeg = -1
     private var lastEmfBuzzTime = 0L
 
     private var gravityMag = SensorManager.GRAVITY_EARTH
@@ -109,8 +145,43 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var baseAltitude: Float? = null
     private var hasPressureReading = false
 
+    // Noise meter state
+    @Volatile private var isRecordingNoise = false
+    private var noiseThread: Thread? = null
+    private var audioRecord: AudioRecord? = null
+    private var dbSum = 0.0
+    private var dbCount = 0
+    private var dbPeak = 0.0
+    private var smoothDb = 0.0
+
+    // Torch / Morse state
+    private var isTorchOn = false
+    @Volatile private var isBlinking = false
+    private var blinkThread: Thread? = null
+
     private var keepScreenOn = false
     private var currentTab = 0
+
+    private val micPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                startNoiseMeter()
+            } else {
+                tvDbLabel.text = "Chưa được cấp quyền Micro"
+                Toast.makeText(this, "Cần quyền Micro để đo độ ồn", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+    private val morseMap = mapOf(
+        'A' to ".-", 'B' to "-...", 'C' to "-.-.", 'D' to "-..", 'E' to ".",
+        'F' to "..-.", 'G' to "--.", 'H' to "....", 'I' to "..", 'J' to ".---",
+        'K' to "-.-", 'L' to ".-..", 'M' to "--", 'N' to "-.", 'O' to "---",
+        'P' to ".--.", 'Q' to "--.-", 'R' to ".-.", 'S' to "...", 'T' to "-",
+        'U' to "..-", 'V' to "...-", 'W' to ".--", 'X' to "-..-", 'Y' to "-.--",
+        'Z' to "--..", '0' to "-----", '1' to ".----", '2' to "..---", '3' to "...--",
+        '4' to "....-", '5' to ".....", '6' to "-....", '7' to "--...", '8' to "---..",
+        '9' to "----.", ' ' to "/"
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -120,8 +191,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         applyOneUiEdgeToEdgeInsets()
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        cameraManager = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        torchCameraId = findFlashCameraId()
+
         accelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         magSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+        rotationVectorSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         lightSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT)
         linearAccelSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
         pressureSensor = sensorManager.getDefaultSensor(Sensor.TYPE_PRESSURE)
@@ -134,7 +209,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
         }
 
-        // Khôi phục hiệu chuẩn 0° đã lưu
         offsetXDeg = prefs.getFloat("offset_x", 0f)
         offsetYDeg = prefs.getFloat("offset_y", 0f)
 
@@ -142,6 +216,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         setupTabsAndButtons()
         setupBarometerAvailability()
         selectTab(0)
+    }
+
+    private fun findFlashCameraId(): String? = try {
+        cameraManager.cameraIdList.firstOrNull { id ->
+            val chars = cameraManager.getCameraCharacteristics(id)
+            chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+        }
+    } catch (_: Exception) {
+        null
     }
 
     private fun applyOneUiEdgeToEdgeInsets() {
@@ -162,11 +246,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     override fun onResume() {
         super.onResume()
         registerSensorsForActiveTab()
+        if (currentTab == 7) updateDeviceInfoPanel()
     }
 
     override fun onPause() {
         super.onPause()
         sensorManager.unregisterListener(this)
+        stopNoiseMeter()
+        stopBlinkLoop()
+        setTorch(false)
     }
 
     private fun registerSensorsForActiveTab() {
@@ -176,8 +264,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
             }
             1 -> {
-                accelSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
-                magSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
+                isCompassInitialized = false
+                lastShownCompassDeg = -1
+                if (rotationVectorSensor != null) {
+                    sensorManager.registerListener(this, rotationVectorSensor, SensorManager.SENSOR_DELAY_UI)
+                } else {
+                    accelSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
+                }
+                magSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) }
             }
             2 -> lightSensor?.let {
                 sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
@@ -198,18 +292,27 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun bindViews() {
         tvHeaderTitle = findViewById(R.id.tvHeaderTitle)
         btnKeepScreenOn = findViewById(R.id.btnKeepScreenOn)
-        panelLevel = findViewById(R.id.panelLevel)
-        panelCompass = findViewById(R.id.panelCompass)
-        panelLight = findViewById(R.id.panelLight)
-        panelVibration = findViewById(R.id.panelVibration)
-        panelBarometer = findViewById(R.id.panelBarometer)
+
+        panels = listOf(
+            findViewById(R.id.panelLevel),
+            findViewById(R.id.panelCompass),
+            findViewById(R.id.panelLight),
+            findViewById(R.id.panelVibration),
+            findViewById(R.id.panelBarometer),
+            findViewById(R.id.panelNoise),
+            findViewById(R.id.panelTorch),
+            findViewById(R.id.panelDevice)
+        )
 
         tabButtons = listOf(
             findViewById(R.id.tabLevel),
             findViewById(R.id.tabCompass),
             findViewById(R.id.tabLight),
             findViewById(R.id.tabVibration),
-            findViewById(R.id.tabBarometer)
+            findViewById(R.id.tabBarometer),
+            findViewById(R.id.tabNoise),
+            findViewById(R.id.tabTorch),
+            findViewById(R.id.tabDevice)
         )
 
         bubbleLevelView = findViewById(R.id.bubbleLevelView)
@@ -240,6 +343,22 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         tvAltitudeRel = findViewById(R.id.tvAltitudeRel)
         btnZeroAltitude = findViewById(R.id.btnZeroAltitude)
         btnResetAltitude = findViewById(R.id.btnResetAltitude)
+
+        tvDbValue = findViewById(R.id.tvDbValue)
+        progressDb = findViewById(R.id.progressDb)
+        tvDbLabel = findViewById(R.id.tvDbLabel)
+        tvDbAvg = findViewById(R.id.tvDbAvg)
+        tvDbPeak = findViewById(R.id.tvDbPeak)
+        btnToggleMic = findViewById(R.id.btnToggleMic)
+
+        btnTorchToggle = findViewById(R.id.btnTorchToggle)
+        btnSosToggle = findViewById(R.id.btnSosToggle)
+        etMorseInput = findViewById(R.id.etMorseInput)
+        tvMorsePreview = findViewById(R.id.tvMorsePreview)
+        btnSendMorse = findViewById(R.id.btnSendMorse)
+
+        tvDeviceSpecs = findViewById(R.id.tvDeviceSpecs)
+        tvSensorList = findViewById(R.id.tvSensorList)
     }
 
     private fun setupBarometerAvailability() {
@@ -281,10 +400,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         findViewById<MaterialButton>(R.id.btnCalibrateLevel).setOnClickListener {
             offsetXDeg = rawXDeg
             offsetYDeg = rawYDeg
-            prefs.edit()
-                .putFloat("offset_x", offsetXDeg)
-                .putFloat("offset_y", offsetYDeg)
-                .apply()
+            prefs.edit().putFloat("offset_x", offsetXDeg).putFloat("offset_y", offsetYDeg).apply()
             buzzClick(light = false)
         }
 
@@ -324,22 +440,81 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             tvAltitudeRel.text = "0.0 m"
             buzzClick(light = true)
         }
+
+        btnToggleMic.setOnClickListener {
+            buzzClick(light = true)
+            if (isRecordingNoise) {
+                stopNoiseMeter()
+            } else {
+                ensureMicPermissionAndStart()
+            }
+        }
+
+        findViewById<MaterialButton>(R.id.btnResetDb).setOnClickListener {
+            dbSum = 0.0
+            dbCount = 0
+            dbPeak = 0.0
+            smoothDb = 0.0
+            tvDbAvg.text = "-- dB"
+            tvDbPeak.text = "-- dB"
+            tvDbValue.text = "--"
+            progressDb.progress = 0
+            buzzClick(light = true)
+        }
+
+        btnTorchToggle.setOnClickListener {
+            buzzClick(light = false)
+            stopBlinkLoop()
+            setTorch(!isTorchOn)
+        }
+
+        btnSosToggle.setOnClickListener {
+            buzzClick(light = false)
+            if (isBlinking) {
+                stopBlinkLoop()
+                setTorch(false)
+            } else {
+                startMorsePattern("SOS", loop = true)
+            }
+        }
+
+        btnSendMorse.setOnClickListener {
+            buzzClick(light = true)
+            val text = etMorseInput.text.toString().trim().uppercase(Locale.US)
+            if (text.isEmpty()) {
+                Toast.makeText(this, "Nhập chữ cần phát mã Morse trước nhé", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (isBlinking) {
+                stopBlinkLoop()
+                setTorch(false)
+            } else {
+                startMorsePattern(text, loop = false)
+            }
+        }
     }
 
     private fun selectTab(index: Int) {
+        if (currentTab == 5 && index != 5) stopNoiseMeter()
+        if (currentTab == 6 && index != 6) {
+            stopBlinkLoop()
+            setTorch(false)
+        }
+
         currentTab = index
-        panelLevel.visibility = if (index == 0) View.VISIBLE else View.GONE
-        panelCompass.visibility = if (index == 1) View.VISIBLE else View.GONE
-        panelLight.visibility = if (index == 2) View.VISIBLE else View.GONE
-        panelVibration.visibility = if (index == 3) View.VISIBLE else View.GONE
-        panelBarometer.visibility = if (index == 4) View.VISIBLE else View.GONE
+        panels.forEachIndexed { i, panel ->
+            panel.visibility = if (i == index) View.VISIBLE else View.GONE
+        }
 
         tvHeaderTitle.text = when (index) {
             0 -> "Thước Thủy"
             1 -> "La Bàn & Từ Trường"
             2 -> "Đo Độ Sáng"
             3 -> "Đồ Thị Rung Chấn"
-            else -> "Áp Suất & Độ Cao"
+            4 -> "Áp Suất & Độ Cao"
+            5 -> "Đo Độ Ồn (dB)"
+            6 -> "Đèn Pin & Morse"
+            else -> "Thông Tin Máy"
         }
 
         val activeBg = ContextCompat.getColor(this, R.color.accent)
@@ -353,19 +528,31 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
 
         registerSensorsForActiveTab()
+        if (index == 7) updateDeviceInfoPanel()
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
         event ?: return
 
         when (event.sensor.type) {
+            Sensor.TYPE_ROTATION_VECTOR -> {
+                if (currentTab != 1) return
+                SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+                SensorManager.getOrientation(rotationMatrix, orientationAngles)
+                var azimuth = Math.toDegrees(orientationAngles[0].toDouble()).toFloat()
+                if (azimuth < 0f) azimuth += 360f
+                updateSmoothCompass(azimuth)
+            }
+
             Sensor.TYPE_ACCELEROMETER -> {
-                System.arraycopy(event.values, 0, accelValues, 0, 3)
+                for (i in 0..2) {
+                    accelValues[i] = accelValues[i] + 0.1f * (event.values[i] - accelValues[i])
+                }
                 hasAccel = true
                 if (currentTab == 0) {
                     handleLevelUpdate(event.values[0], event.values[1], event.values[2])
-                } else if (currentTab == 1 && hasMag) {
-                    handleCompassUpdate()
+                } else if (currentTab == 1 && rotationVectorSensor == null && hasMag) {
+                    handleCompassFallbackUpdate()
                 } else if (currentTab == 3 && linearAccelSensor == null) {
                     val mag = sqrt(
                         event.values[0] * event.values[0] +
@@ -378,10 +565,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
 
             Sensor.TYPE_MAGNETIC_FIELD -> {
-                System.arraycopy(event.values, 0, magValues, 0, 3)
+                for (i in 0..2) {
+                    magValues[i] = magValues[i] + 0.1f * (event.values[i] - magValues[i])
+                }
                 hasMag = true
-                handleMagneticFieldUpdate(event.values[0], event.values[1], event.values[2])
-                if (hasAccel) handleCompassUpdate()
+                handleMagneticFieldUpdate(magValues[0], magValues[1], magValues[2])
+                if (currentTab == 1 && rotationVectorSensor == null && hasAccel) {
+                    handleCompassFallbackUpdate()
+                }
             }
 
             Sensor.TYPE_LIGHT -> handleLightUpdate(event.values[0])
@@ -400,7 +591,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
-        if (sensor?.type == Sensor.TYPE_MAGNETIC_FIELD) {
+        if (sensor?.type == Sensor.TYPE_MAGNETIC_FIELD || sensor?.type == Sensor.TYPE_ROTATION_VECTOR) {
             val (text, colorRes) = when (accuracy) {
                 SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> "Độ chính xác: Cao" to R.color.accent
                 SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> "Độ chính xác: Trung bình" to R.color.text_secondary
@@ -442,26 +633,34 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         wasBalanced = balanced
     }
 
-    private fun handleCompassUpdate() {
+    private fun handleCompassFallbackUpdate() {
         val ok = SensorManager.getRotationMatrix(rotationMatrix, null, accelValues, magValues)
         if (!ok) return
 
         SensorManager.getOrientation(rotationMatrix, orientationAngles)
         var azimuth = Math.toDegrees(orientationAngles[0].toDouble()).toFloat()
         if (azimuth < 0f) azimuth += 360f
+        updateSmoothCompass(azimuth)
+    }
 
-        var diff = azimuth - smoothAzimuth
-        if (diff > 180f) diff -= 360f
-        if (diff < -180f) diff += 360f
-        smoothAzimuth = (smoothAzimuth + 0.22f * diff + 360f) % 360f
+    private fun updateSmoothCompass(rawAzimuth: Float) {
+        if (!isCompassInitialized) {
+            smoothAzimuth = rawAzimuth
+            isCompassInitialized = true
+        } else {
+            var diff = rawAzimuth - smoothAzimuth
+            if (diff > 180f) diff -= 360f
+            if (diff < -180f) diff += 360f
+            if (abs(diff) < 0.7f) return
+            smoothAzimuth = (smoothAzimuth + 0.08f * diff + 360f) % 360f
+        }
 
         compassView.updateAzimuth(smoothAzimuth)
-        tvCompassHeading.text = String.format(
-            Locale.getDefault(),
-            "%.0f° — %s",
-            smoothAzimuth,
-            directionLabel(smoothAzimuth)
-        )
+        val rounded = smoothAzimuth.toInt() % 360
+        if (rounded != lastShownCompassDeg) {
+            lastShownCompassDeg = rounded
+            tvCompassHeading.text = "$rounded° — ${directionLabel(smoothAzimuth)}"
+        }
     }
 
     private fun directionLabel(deg: Float): String = when {
@@ -547,6 +746,230 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val sign = if (delta >= 0f) "+" else ""
             tvAltitudeRel.text = String.format(Locale.getDefault(), "%s%.1f m", sign, delta)
         }
+    }
+
+    // --- NOISE (DECIBEL) METER ---
+    private fun ensureMicPermissionAndStart() {
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            startNoiseMeter()
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startNoiseMeter() {
+        if (isRecordingNoise) return
+        val sampleRate = 44100
+        val minBuf = AudioRecord.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minBuf <= 0) {
+            tvDbLabel.text = "Micro không sẵn sàng"
+            return
+        }
+
+        val recorder = AudioRecord(
+            MediaRecorder.AudioSource.MIC,
+            sampleRate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            minBuf
+        )
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            recorder.release()
+            tvDbLabel.text = "Không khởi tạo được Micro"
+            return
+        }
+
+        audioRecord = recorder
+        isRecordingNoise = true
+        btnToggleMic.text = "Dừng đo"
+        btnToggleMic.setBackgroundColor(ContextCompat.getColor(this, R.color.danger))
+
+        recorder.startRecording()
+        val buffer = ShortArray(minBuf / 2)
+
+        noiseThread = Thread {
+            while (isRecordingNoise) {
+                val read = recorder.read(buffer, 0, buffer.size)
+                if (read > 0) {
+                    var sumSq = 0.0
+                    for (i in 0 until read) {
+                        val s = buffer[i].toDouble()
+                        sumSq += s * s
+                    }
+                    val rms = sqrt(sumSq / read).coerceAtLeast(1.0)
+                    // Ước lượng mức dB SPL gần đúng từ PCM 16-bit
+                    val rawDb = (20.0 * log10(rms / 32768.0) + 96.0).coerceIn(20.0, 110.0)
+                    smoothDb = if (smoothDb == 0.0) rawDb else smoothDb + 0.2 * (rawDb - smoothDb)
+
+                    dbSum += smoothDb
+                    dbCount++
+                    if (smoothDb > dbPeak) dbPeak = smoothDb
+                    val avg = dbSum / dbCount
+
+                    runOnUiThread {
+                        if (!isRecordingNoise) return@runOnUiThread
+                        val dbInt = smoothDb.toInt()
+                        tvDbValue.text = "$dbInt"
+                        progressDb.progress = dbInt.coerceIn(0, 110)
+                        tvDbAvg.text = String.format(Locale.getDefault(), "%.0f dB", avg)
+                        tvDbPeak.text = String.format(Locale.getDefault(), "%.0f dB", dbPeak)
+
+                        val (label, colorRes) = when {
+                            dbInt < 40 -> "Yên tĩnh (phòng ngủ / thư viện)" to R.color.accent
+                            dbInt < 60 -> "Vừa phải (văn phòng / nói chuyện)" to R.color.accent_cyan
+                            dbInt < 75 -> "Hơi ồn (quán cà phê / quạt lớn)" to R.color.warn
+                            else -> "Ồn lớn (giao thông / loa mạnh)" to R.color.danger
+                        }
+                        tvDbLabel.text = label
+                        tvDbLabel.setTextColor(ContextCompat.getColor(this, colorRes))
+                    }
+                }
+            }
+        }.apply { start() }
+    }
+
+    private fun stopNoiseMeter() {
+        isRecordingNoise = false
+        try {
+            noiseThread?.join(250)
+        } catch (_: Exception) {
+        }
+        noiseThread = null
+        try {
+            audioRecord?.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            audioRecord?.release()
+        } catch (_: Exception) {
+        }
+        audioRecord = null
+
+        btnToggleMic.text = "Bắt đầu đo"
+        btnToggleMic.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
+    }
+
+    // --- FLASHLIGHT / SOS / MORSE ---
+    private fun setTorch(on: Boolean) {
+        val id = torchCameraId ?: run {
+            Toast.makeText(this, "Máy không có đèn flash sau", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            cameraManager.setTorchMode(id, on)
+            isTorchOn = on
+            runOnUiThread {
+                btnTorchToggle.text = if (on) "TẮT ĐÈN PIN" else "BẬT ĐÈN PIN"
+                btnTorchToggle.setBackgroundColor(
+                    ContextCompat.getColor(this, if (on) R.color.warn else R.color.btn_secondary)
+                )
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun startMorsePattern(text: String, loop: Boolean) {
+        if (torchCameraId == null) {
+            Toast.makeText(this, "Máy không có đèn flash sau", Toast.LENGTH_SHORT).show()
+            return
+        }
+        stopBlinkLoop()
+        val encoded = text.mapNotNull { morseMap[it] }.joinToString(" ")
+        tvMorsePreview.text = encoded.ifEmpty { "Không có ký tự hợp lệ (dùng A-Z, 0-9)" }
+        if (encoded.isEmpty()) return
+
+        isBlinking = true
+        btnSosToggle.text = "Dừng chớp"
+        btnSendMorse.text = "Dừng phát"
+
+        val unitMs = 170L
+        blinkThread = Thread {
+            try {
+                do {
+                    for (ch in encoded) {
+                        if (!isBlinking) break
+                        when (ch) {
+                            '.' -> {
+                                setTorch(true)
+                                Thread.sleep(unitMs)
+                                setTorch(false)
+                                Thread.sleep(unitMs)
+                            }
+                            '-' -> {
+                                setTorch(true)
+                                Thread.sleep(unitMs * 3)
+                                setTorch(false)
+                                Thread.sleep(unitMs)
+                            }
+                            ' ' -> Thread.sleep(unitMs * 2)
+                            '/' -> Thread.sleep(unitMs * 5)
+                        }
+                    }
+                    if (loop && isBlinking) Thread.sleep(unitMs * 7)
+                } while (loop && isBlinking)
+            } catch (_: InterruptedException) {
+            } finally {
+                isBlinking = false
+                setTorch(false)
+                runOnUiThread {
+                    btnSosToggle.text = "Chớp SOS khẩn cấp"
+                    btnSendMorse.text = "Phát mã Morse"
+                }
+            }
+        }.apply { start() }
+    }
+
+    private fun stopBlinkLoop() {
+        isBlinking = false
+        blinkThread?.interrupt()
+        blinkThread = null
+        btnSosToggle.text = "Chớp SOS khẩn cấp"
+        btnSendMorse.text = "Phát mã Morse"
+    }
+
+    // --- DEVICE INFO ---
+    private fun updateDeviceInfoPanel() {
+        val batteryIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val pct = if (level >= 0 && scale > 0) (level * 100 / scale) else -1
+        val tempC = (batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10f
+        val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val chargingText = if (status == BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == BatteryManager.BATTERY_STATUS_FULL
+        ) "Đang sạc" else "Dùng pin"
+
+        val refreshRate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display?.refreshRate ?: 60f
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.refreshRate
+        }
+
+        val allSensors = sensorManager.getSensorList(Sensor.TYPE_ALL)
+        val hasBaro = if (pressureSensor != null) "Có" else "Không"
+
+        tvDeviceSpecs.text = buildString {
+            appendLine("• Thiết bị: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("• Hệ điều hành: Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("• Màn hình: ${String.format(Locale.getDefault(), "%.0f Hz", refreshRate)}")
+            appendLine("• Pin: $pct% ($chargingText) • Nhiệt độ: ${String.format(Locale.getDefault(), "%.1f°C", tempC)}")
+            appendLine("• Áp suất kế (Barometer): $hasBaro")
+            append("• Tổng số cảm biến: ${allSensors.size}")
+        }
+
+        val keyNames = allSensors.take(16).joinToString("\n") { s ->
+            "• ${s.name}"
+        }
+        val extra = if (allSensors.size > 16) "\n... và ${allSensors.size - 16} cảm biến khác" else ""
+        tvSensorList.text = keyNames + extra
     }
 
     private fun buzzClick(light: Boolean) {
