@@ -3,29 +3,51 @@ package com.example.pocketsensor
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import java.util.Date
+import java.text.SimpleDateFormat
+import java.io.RandomAccessFile
+import java.io.FileOutputStream
+import android.provider.MediaStore
+import android.os.Environment
+import android.content.ContentValues
+import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
+import android.media.AudioTrack
+import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.View
 import android.view.WindowManager
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,10 +57,15 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
+import java.io.File
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.log10
+import kotlin.math.roundToInt
+import kotlin.random.Random
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 class MainActivity : AppCompatActivity(), SensorEventListener {
@@ -63,13 +90,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var panels: List<LinearLayout>
     private lateinit var tabButtons: List<MaterialButton>
 
-    // Level views
+    // Level
     private lateinit var bubbleLevelView: BubbleLevelView
     private lateinit var tvAngleX: TextView
     private lateinit var tvAngleY: TextView
     private lateinit var tvLevelStatus: TextView
 
-    // Compass & EMF views
+    // Compass & EMF
     private lateinit var compassView: CompassView
     private lateinit var tvCompassHeading: TextView
     private lateinit var tvCompassAccuracy: TextView
@@ -77,19 +104,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var progressMagnetic: ProgressBar
     private lateinit var tvMagneticHint: TextView
 
-    // Light views
+    // Light
     private lateinit var tvLuxValue: TextView
     private lateinit var progressLux: ProgressBar
     private lateinit var tvLuxLabel: TextView
 
-    // Vibration views
+    // Vibration
     private lateinit var vibrationGraphView: VibrationGraphView
     private lateinit var tvVibCurrent: TextView
     private lateinit var tvVibPeak: TextView
     private lateinit var tvVibStatus: TextView
     private lateinit var btnPauseVib: MaterialButton
 
-    // Barometer views
+    // Barometer
     private lateinit var tvPressureValue: TextView
     private lateinit var tvBaroStatus: TextView
     private lateinit var tvAltitudeAbs: TextView
@@ -97,22 +124,219 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var btnZeroAltitude: MaterialButton
     private lateinit var btnResetAltitude: MaterialButton
 
-    // Noise (dB) views
+    // Noise (dB)
     private lateinit var tvDbValue: TextView
+    private lateinit var noiseGraphView: VibrationGraphView
     private lateinit var progressDb: ProgressBar
     private lateinit var tvDbLabel: TextView
     private lateinit var tvDbAvg: TextView
     private lateinit var tvDbPeak: TextView
+    private lateinit var tvDbCalOffset: TextView
+    private lateinit var seekDbCalibration: SeekBar
     private lateinit var btnToggleMic: MaterialButton
 
-    // Torch / Morse views
+    // Torch / Morse
     private lateinit var btnTorchToggle: MaterialButton
     private lateinit var btnSosToggle: MaterialButton
     private lateinit var etMorseInput: EditText
     private lateinit var tvMorsePreview: TextView
     private lateinit var btnSendMorse: MaterialButton
 
-    // Device Info views
+    // Screw Gauge
+    private lateinit var screwGaugeView: ScrewGaugeView
+    private lateinit var tvScrewSpec: TextView
+    private lateinit var seekScrewMm: SeekBar
+
+    // Speaker / Tone Generator
+    private lateinit var tvToneFreq: TextView
+    private lateinit var seekToneFreq: SeekBar
+    private lateinit var btnSpeakerLeft: MaterialButton
+    private lateinit var btnSpeakerBoth: MaterialButton
+    private lateinit var btnSpeakerRight: MaterialButton
+    private lateinit var btnToggleTone: MaterialButton
+    private lateinit var btnWaterEject: MaterialButton
+
+    // LED Scroller
+    private lateinit var etLedText: EditText
+    private lateinit var tvLedSpeedLabel: TextView
+    private lateinit var seekLedSpeed: SeekBar
+
+    // Timer (Cube / F1 / Chess)
+    private lateinit var btnSubCube: MaterialButton
+    private lateinit var btnSubF1: MaterialButton
+    private lateinit var btnSubChess: MaterialButton
+    private lateinit var subPanelCube: LinearLayout
+    private lateinit var subPanelF1: LinearLayout
+    private lateinit var subPanelChess: LinearLayout
+    private lateinit var cubeTouchPad: LinearLayout
+    private lateinit var tvCubeTime: TextView
+    private lateinit var tvCubeHint: TextView
+    private lateinit var tvCubeBest: TextView
+    private lateinit var tvCubeAo5: TextView
+    private lateinit var tvCubeRecent: TextView
+
+    private lateinit var f1TouchPad: LinearLayout
+    private lateinit var f1Lights: List<View>
+    private lateinit var tvF1Result: TextView
+    private lateinit var tvF1Hint: TextView
+    private lateinit var tvF1Best: TextView
+
+    private lateinit var etChessMinutes: EditText
+    private lateinit var etChessInc: EditText
+
+    private val timerHandler = Handler(Looper.getMainLooper())
+    // Cube states: 0=idle, 1=holding, 2=ready, 3=running
+    private var cubeState = 0
+    private var cubeStartNs = 0L
+    private val cubeSolvesMs = mutableListOf<Long>()
+    private val cubeReadyRunnable = Runnable {
+        if (cubeState == 1) {
+            cubeState = 2
+            tvCubeTime.setTextColor(ContextCompat.getColor(this, R.color.accent))
+            tvCubeHint.text = "SẴN SÀNG! Nhả tay để bắt đầu"
+            buzzClick(light = false)
+        }
+    }
+    private val cubeTickRunnable = object : Runnable {
+        override fun run() {
+            if (cubeState == 3) {
+                val elapsedMs = (SystemClock.elapsedRealtimeNanos() - cubeStartNs) / 1_000_000L
+                tvCubeTime.text = String.format(Locale.getDefault(), "%.3f", elapsedMs / 1000.0)
+                timerHandler.postDelayed(this, 16L)
+            }
+        }
+    }
+
+    // F1 states: 0=idle, 1=sequence, 2=go (lights out), 3=result
+    // Morse output mode: 0=flash, 1=beep+vibrate
+    private lateinit var btnMorseModeFlash: MaterialButton
+    private lateinit var btnMorseModeBeep: MaterialButton
+    private var morseOutputMode = 0
+
+    // F1 mode & custom audio controls
+    private lateinit var btnF1SrcLights: MaterialButton
+    private lateinit var btnF1SrcAudio: MaterialButton
+    private lateinit var btnF1TrigTap: MaterialButton
+    private lateinit var btnF1TrigHold: MaterialButton
+    private lateinit var cardF1CustomAudio: LinearLayout
+    private lateinit var tvF1AudioStatus: TextView
+    private lateinit var btnF1Record: MaterialButton
+    private lateinit var btnF1PickAudio: MaterialButton
+    private lateinit var btnF1PreviewAudio: MaterialButton
+
+    private var f1SourceMode = 0 // 0=5 lights + beep, 1=custom audio
+    private var f1TriggerMode = 0 // 0=tap, 1=hold & release
+    private var f1MediaRecorder: MediaRecorder? = null
+    private var f1MediaPlayer: MediaPlayer? = null
+    private var isF1Recording = false
+    private var pendingF1MicRecord = false
+    private var f1CustomAudioFile: File? = null
+
+    private var f1State = 0
+    private var f1GoNs = 0L
+    private var f1BestMs = Long.MAX_VALUE
+    private val f1SeqRunnables = mutableListOf<Runnable>()
+
+    // Noise pitch (Hz / Tuner)
+    private lateinit var tvPitchHz: TextView
+    private lateinit var tvPitchNote: TextView
+    private lateinit var btnNoiseRecordWav: MaterialButton
+    private lateinit var tvNoiseRecStatus: TextView
+    @Volatile private var isRecordingNoiseWav = false
+    private var wavOutStream: FileOutputStream? = null
+    private var wavTempFile: File? = null
+    private var wavBytesWritten = 0L
+    private var pendingStartNoiseWav = false
+
+    // Speedometer (GPS)
+    private lateinit var tvSpeedValue: TextView
+    private lateinit var tvSpeedUnit: TextView
+    private lateinit var btnSpeedKmh: MaterialButton
+    private lateinit var btnSpeedMs: MaterialButton
+    private lateinit var btnSpeedMph: MaterialButton
+    private lateinit var tvSpeedMax: TextView
+    private lateinit var tvSpeedAvg: TextView
+    private lateinit var tvSpeedDist: TextView
+    private lateinit var tvSpeedAcc: TextView
+    private lateinit var tvSpeedCoords: TextView
+    private lateinit var tvSpeedStatus: TextView
+    private lateinit var btnSpeedToggle: MaterialButton
+    private lateinit var btnSpeedReset: MaterialButton
+    private lateinit var cbSpeedBackground: CheckBox
+    private var speedBackgroundEnabled = false
+    private var lastNotifUpdateMs = 0L
+    private val speedStopReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            stopSpeedTracking()
+        }
+    }
+
+    private lateinit var locationManager: LocationManager
+    private var isTrackingSpeed = false
+    private var speedUnit = 0 // 0=km/h, 1=m/s, 2=mph
+    private var lastSpeedMs = 0.0
+    private var maxSpeedMs = 0.0
+    private var speedSumMs = 0.0
+    private var speedSamples = 0
+    private var totalDistM = 0.0
+    private var lastGpsLocation: Location? = null
+
+    private val gpsListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            handleGpsUpdate(location)
+        }
+        override fun onProviderDisabled(provider: String) {
+            tvSpeedStatus.text = "GPS đang tắt — hãy bật Vị trí trong cài đặt máy"
+        }
+        override fun onProviderEnabled(provider: String) {
+            if (isTrackingSpeed) tvSpeedStatus.text = "Đang dò tín hiệu vệ tinh GPS..."
+        }
+    }
+
+    // Counter
+    private lateinit var tvCounterValue: TextView
+    private lateinit var btnStep1: MaterialButton
+    private lateinit var btnStep5: MaterialButton
+    private lateinit var btnStep10: MaterialButton
+    private lateinit var btnCounterPlus: MaterialButton
+    private lateinit var btnCounterMinus: MaterialButton
+    private lateinit var btnCounterReset: MaterialButton
+    private var counterValue = 0
+    private var counterStep = 1
+
+    // Random
+    private lateinit var btnSubCoin: MaterialButton
+    private lateinit var btnSubDice: MaterialButton
+    private lateinit var btnSubNumber: MaterialButton
+    private lateinit var subPanelCoin: LinearLayout
+    private lateinit var subPanelDice: LinearLayout
+    private lateinit var subPanelNumber: LinearLayout
+
+    private lateinit var tvCoinResult: TextView
+    private lateinit var tvCoinStats: TextView
+    private lateinit var btnFlipCoin: MaterialButton
+    private lateinit var btnResetCoin: MaterialButton
+    private var coinHeads = 0
+    private var coinTails = 0
+
+    private lateinit var diceCountBtns: List<MaterialButton>
+    private lateinit var tvDiceFaces: TextView
+    private lateinit var tvDiceDetail: TextView
+    private lateinit var tvDiceTotal: TextView
+    private lateinit var btnRollDice: MaterialButton
+    private var diceCount = 1
+
+    private lateinit var etRandMin: EditText
+    private lateinit var etRandMax: EditText
+    private lateinit var cbNoRepeat: CheckBox
+    private lateinit var tvRandNumber: TextView
+    private lateinit var tvRandHistory: TextView
+    private lateinit var btnPickNumber: MaterialButton
+    private lateinit var btnResetNumber: MaterialButton
+    private val usedRandNumbers = mutableSetOf<Int>()
+    private val randHistory = mutableListOf<Int>()
+
+    // Device Info
     private lateinit var tvDeviceSpecs: TextView
     private lateinit var tvSensorList: TextView
 
@@ -153,11 +377,22 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var dbCount = 0
     private var dbPeak = 0.0
     private var smoothDb = 0.0
+    private var dbCalOffset = 0 // -15 .. +15
 
     // Torch / Morse state
     private var isTorchOn = false
     @Volatile private var isBlinking = false
     private var blinkThread: Thread? = null
+
+    // Tone generator state
+    @Volatile private var isTonePlaying = false
+    @Volatile private var currentToneFreq = 440.0
+    @Volatile private var stereoChannel = 0 // -1 left, 0 both, 1 right
+    private var toneThread: Thread? = null
+    private var audioTrack: AudioTrack? = null
+
+    // LED state
+    private var selectedLedColor = Color.parseColor("#10B981")
 
     private var keepScreenOn = false
     private var currentTab = 0
@@ -165,10 +400,44 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private val micPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
-                startNoiseMeter()
+                if (pendingF1MicRecord) {
+                    pendingF1MicRecord = false
+                    startF1Recording()
+                } else {
+                    startNoiseMeter()
+                    if (pendingStartNoiseWav) {
+                        pendingStartNoiseWav = false
+                        startNoiseWavRecording()
+                    }
+                }
             } else {
+                pendingF1MicRecord = false
                 tvDbLabel.text = "Chưa được cấp quyền Micro"
                 Toast.makeText(this, "Cần quyền Micro để đo độ ồn", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+    private val locationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            if (granted) {
+                startSpeedTracking()
+            } else {
+                tvSpeedStatus.text = "Chưa được cấp quyền Vị trí để dùng GPS"
+                Toast.makeText(this, "Cần quyền Vị trí để đo tốc độ GPS", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+    private val notifPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+            // Dù người dùng cho phép hay không, vẫn chạy Foreground Service đo GPS bình thường
+        }
+
+    private val f1AudioPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri != null) {
+                copyPickedF1Audio(uri)
             }
         }
 
@@ -211,11 +480,27 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         offsetXDeg = prefs.getFloat("offset_x", 0f)
         offsetYDeg = prefs.getFloat("offset_y", 0f)
+        dbCalOffset = prefs.getInt("db_cal_offset", 0).coerceIn(-15, 15)
+        f1BestMs = prefs.getLong("f1_best_ms", Long.MAX_VALUE)
+        val savedAudioPath = prefs.getString("f1_custom_audio_path", null)
+        if (savedAudioPath != null) {
+            val f = File(savedAudioPath)
+            if (f.exists() && f.length() > 0L) f1CustomAudioFile = f
+        }
+        counterValue = prefs.getInt("counter_val", 0)
+        counterStep = prefs.getInt("counter_step", 1).coerceIn(1, 10)
+        locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
 
         bindViews()
         setupTabsAndButtons()
         setupBarometerAvailability()
         selectTab(0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(speedStopReceiver, IntentFilter(SpeedTrackingService.ACTION_BROADCAST_STOP), Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(speedStopReceiver, IntentFilter(SpeedTrackingService.ACTION_BROADCAST_STOP))
+        }
     }
 
     private fun findFlashCameraId(): String? = try {
@@ -246,15 +531,28 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     override fun onResume() {
         super.onResume()
         registerSensorsForActiveTab()
-        if (currentTab == 7) updateDeviceInfoPanel()
+        if (currentTab == 16) updateDeviceInfoPanel()
+    }
+
+    override fun onDestroy() {
+        try { unregisterReceiver(speedStopReceiver) } catch (_: Exception) {}
+        SpeedTrackingService.stop(this)
+        super.onDestroy()
     }
 
     override fun onPause() {
         super.onPause()
         sensorManager.unregisterListener(this)
         stopNoiseMeter()
+        if (!speedBackgroundEnabled) stopSpeedTracking()
         stopBlinkLoop()
         setTorch(false)
+        stopTone()
+        cancelF1Sequence()
+        stopF1Recording()
+        stopF1MediaPlayer()
+        timerHandler.removeCallbacks(cubeReadyRunnable)
+        timerHandler.removeCallbacks(cubeTickRunnable)
     }
 
     private fun registerSensorsForActiveTab() {
@@ -301,6 +599,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             findViewById(R.id.panelBarometer),
             findViewById(R.id.panelNoise),
             findViewById(R.id.panelTorch),
+            findViewById(R.id.panelRuler),
+            findViewById(R.id.panelScrew),
+            findViewById(R.id.panelSpeaker),
+            findViewById(R.id.panelLed),
+            findViewById(R.id.panelHaptic),
+            findViewById(R.id.panelTimer),
+            findViewById(R.id.panelSpeed),
+            findViewById(R.id.panelCounter),
+            findViewById(R.id.panelRandom),
             findViewById(R.id.panelDevice)
         )
 
@@ -312,6 +619,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             findViewById(R.id.tabBarometer),
             findViewById(R.id.tabNoise),
             findViewById(R.id.tabTorch),
+            findViewById(R.id.tabRuler),
+            findViewById(R.id.tabScrew),
+            findViewById(R.id.tabSpeaker),
+            findViewById(R.id.tabLed),
+            findViewById(R.id.tabHaptic),
+            findViewById(R.id.tabTimer),
+            findViewById(R.id.tabSpeed),
+            findViewById(R.id.tabCounter),
+            findViewById(R.id.tabRandom),
             findViewById(R.id.tabDevice)
         )
 
@@ -345,17 +661,141 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         btnResetAltitude = findViewById(R.id.btnResetAltitude)
 
         tvDbValue = findViewById(R.id.tvDbValue)
+        noiseGraphView = findViewById(R.id.noiseGraphView)
+        noiseGraphView.setFixedScale(100f)
+        noiseGraphView.setAccentColor("#06B6D4")
         progressDb = findViewById(R.id.progressDb)
         tvDbLabel = findViewById(R.id.tvDbLabel)
+        tvPitchHz = findViewById(R.id.tvPitchHz)
+        tvPitchNote = findViewById(R.id.tvPitchNote)
+        btnNoiseRecordWav = findViewById(R.id.btnNoiseRecordWav)
+        tvNoiseRecStatus = findViewById(R.id.tvNoiseRecStatus)
         tvDbAvg = findViewById(R.id.tvDbAvg)
         tvDbPeak = findViewById(R.id.tvDbPeak)
+        tvDbCalOffset = findViewById(R.id.tvDbCalOffset)
+        seekDbCalibration = findViewById(R.id.seekDbCalibration)
         btnToggleMic = findViewById(R.id.btnToggleMic)
+
+        seekDbCalibration.progress = dbCalOffset + 15
+        tvDbCalOffset.text = if (dbCalOffset >= 0) "+$dbCalOffset dB" else "$dbCalOffset dB"
 
         btnTorchToggle = findViewById(R.id.btnTorchToggle)
         btnSosToggle = findViewById(R.id.btnSosToggle)
         etMorseInput = findViewById(R.id.etMorseInput)
         tvMorsePreview = findViewById(R.id.tvMorsePreview)
         btnSendMorse = findViewById(R.id.btnSendMorse)
+        btnMorseModeFlash = findViewById(R.id.btnMorseModeFlash)
+        btnMorseModeBeep = findViewById(R.id.btnMorseModeBeep)
+
+        screwGaugeView = findViewById(R.id.screwGaugeView)
+        tvScrewSpec = findViewById(R.id.tvScrewSpec)
+        seekScrewMm = findViewById(R.id.seekScrewMm)
+
+        tvToneFreq = findViewById(R.id.tvToneFreq)
+        seekToneFreq = findViewById(R.id.seekToneFreq)
+        btnSpeakerLeft = findViewById(R.id.btnSpeakerLeft)
+        btnSpeakerBoth = findViewById(R.id.btnSpeakerBoth)
+        btnSpeakerRight = findViewById(R.id.btnSpeakerRight)
+        btnToggleTone = findViewById(R.id.btnToggleTone)
+        btnWaterEject = findViewById(R.id.btnWaterEject)
+
+        etLedText = findViewById(R.id.etLedText)
+        tvLedSpeedLabel = findViewById(R.id.tvLedSpeedLabel)
+        seekLedSpeed = findViewById(R.id.seekLedSpeed)
+
+        btnSubCube = findViewById(R.id.btnSubCube)
+        btnSubF1 = findViewById(R.id.btnSubF1)
+        btnSubChess = findViewById(R.id.btnSubChess)
+        subPanelCube = findViewById(R.id.subPanelCube)
+        subPanelF1 = findViewById(R.id.subPanelF1)
+        subPanelChess = findViewById(R.id.subPanelChess)
+        cubeTouchPad = findViewById(R.id.cubeTouchPad)
+        tvCubeTime = findViewById(R.id.tvCubeTime)
+        tvCubeHint = findViewById(R.id.tvCubeHint)
+        tvCubeBest = findViewById(R.id.tvCubeBest)
+        tvCubeAo5 = findViewById(R.id.tvCubeAo5)
+        tvCubeRecent = findViewById(R.id.tvCubeRecent)
+
+        f1TouchPad = findViewById(R.id.f1TouchPad)
+        f1Lights = listOf(
+            findViewById(R.id.f1Light1),
+            findViewById(R.id.f1Light2),
+            findViewById(R.id.f1Light3),
+            findViewById(R.id.f1Light4),
+            findViewById(R.id.f1Light5)
+        )
+        tvF1Result = findViewById(R.id.tvF1Result)
+        tvF1Hint = findViewById(R.id.tvF1Hint)
+        tvF1Best = findViewById(R.id.tvF1Best)
+        btnF1SrcLights = findViewById(R.id.btnF1SrcLights)
+        btnF1SrcAudio = findViewById(R.id.btnF1SrcAudio)
+        btnF1TrigTap = findViewById(R.id.btnF1TrigTap)
+        btnF1TrigHold = findViewById(R.id.btnF1TrigHold)
+        cardF1CustomAudio = findViewById(R.id.cardF1CustomAudio)
+        tvF1AudioStatus = findViewById(R.id.tvF1AudioStatus)
+        btnF1Record = findViewById(R.id.btnF1Record)
+        btnF1PickAudio = findViewById(R.id.btnF1PickAudio)
+        btnF1PreviewAudio = findViewById(R.id.btnF1PreviewAudio)
+        if (f1BestMs != Long.MAX_VALUE) tvF1Best.text = "$f1BestMs ms"
+
+        etChessMinutes = findViewById(R.id.etChessMinutes)
+        etChessInc = findViewById(R.id.etChessInc)
+
+        tvSpeedValue = findViewById(R.id.tvSpeedValue)
+        tvSpeedUnit = findViewById(R.id.tvSpeedUnit)
+        btnSpeedKmh = findViewById(R.id.btnSpeedKmh)
+        btnSpeedMs = findViewById(R.id.btnSpeedMs)
+        btnSpeedMph = findViewById(R.id.btnSpeedMph)
+        tvSpeedMax = findViewById(R.id.tvSpeedMax)
+        tvSpeedAvg = findViewById(R.id.tvSpeedAvg)
+        tvSpeedDist = findViewById(R.id.tvSpeedDist)
+        tvSpeedAcc = findViewById(R.id.tvSpeedAcc)
+        tvSpeedCoords = findViewById(R.id.tvSpeedCoords)
+        tvSpeedStatus = findViewById(R.id.tvSpeedStatus)
+        btnSpeedToggle = findViewById(R.id.btnSpeedToggle)
+        btnSpeedReset = findViewById(R.id.btnSpeedReset)
+        cbSpeedBackground = findViewById(R.id.cbSpeedBackground)
+
+        tvCounterValue = findViewById(R.id.tvCounterValue)
+        btnStep1 = findViewById(R.id.btnStep1)
+        btnStep5 = findViewById(R.id.btnStep5)
+        btnStep10 = findViewById(R.id.btnStep10)
+        btnCounterPlus = findViewById(R.id.btnCounterPlus)
+        btnCounterMinus = findViewById(R.id.btnCounterMinus)
+        btnCounterReset = findViewById(R.id.btnCounterReset)
+
+        btnSubCoin = findViewById(R.id.btnSubCoin)
+        btnSubDice = findViewById(R.id.btnSubDice)
+        btnSubNumber = findViewById(R.id.btnSubNumber)
+        subPanelCoin = findViewById(R.id.subPanelCoin)
+        subPanelDice = findViewById(R.id.subPanelDice)
+        subPanelNumber = findViewById(R.id.subPanelNumber)
+
+        tvCoinResult = findViewById(R.id.tvCoinResult)
+        tvCoinStats = findViewById(R.id.tvCoinStats)
+        btnFlipCoin = findViewById(R.id.btnFlipCoin)
+        btnResetCoin = findViewById(R.id.btnResetCoin)
+
+        diceCountBtns = listOf(
+            findViewById(R.id.btnDice1),
+            findViewById(R.id.btnDice2),
+            findViewById(R.id.btnDice3),
+            findViewById(R.id.btnDice4),
+            findViewById(R.id.btnDice5),
+            findViewById(R.id.btnDice6)
+        )
+        tvDiceFaces = findViewById(R.id.tvDiceFaces)
+        tvDiceDetail = findViewById(R.id.tvDiceDetail)
+        tvDiceTotal = findViewById(R.id.tvDiceTotal)
+        btnRollDice = findViewById(R.id.btnRollDice)
+
+        etRandMin = findViewById(R.id.etRandMin)
+        etRandMax = findViewById(R.id.etRandMax)
+        cbNoRepeat = findViewById(R.id.cbNoRepeat)
+        tvRandNumber = findViewById(R.id.tvRandNumber)
+        tvRandHistory = findViewById(R.id.tvRandHistory)
+        btnPickNumber = findViewById(R.id.btnPickNumber)
+        btnResetNumber = findViewById(R.id.btnResetNumber)
 
         tvDeviceSpecs = findViewById(R.id.tvDeviceSpecs)
         tvSensorList = findViewById(R.id.tvSensorList)
@@ -381,6 +821,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
         }
 
+        setupV5Tools()
+
         btnKeepScreenOn.setOnClickListener {
             keepScreenOn = !keepScreenOn
             if (keepScreenOn) {
@@ -397,13 +839,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             buzzClick(light = true)
         }
 
+        // Level
         findViewById<MaterialButton>(R.id.btnCalibrateLevel).setOnClickListener {
             offsetXDeg = rawXDeg
             offsetYDeg = rawYDeg
             prefs.edit().putFloat("offset_x", offsetXDeg).putFloat("offset_y", offsetYDeg).apply()
             buzzClick(light = false)
         }
-
         findViewById<MaterialButton>(R.id.btnResetCalibrate).setOnClickListener {
             offsetXDeg = 0f
             offsetYDeg = 0f
@@ -411,13 +853,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             buzzClick(light = true)
         }
 
+        // Vibration
         btnPauseVib.setOnClickListener {
             isVibPaused = !isVibPaused
             btnPauseVib.text = if (isVibPaused) "Tiếp tục" else "Tạm dừng"
             tvVibStatus.text = if (isVibPaused) "Đã tạm dừng đồ thị" else "Đang theo dõi..."
             buzzClick(light = true)
         }
-
         findViewById<MaterialButton>(R.id.btnResetVib).setOnClickListener {
             peakVibration = 0f
             vibrationGraphView.clear()
@@ -427,6 +869,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             buzzClick(light = true)
         }
 
+        // Barometer
         btnZeroAltitude.setOnClickListener {
             if (hasPressureReading) {
                 baseAltitude = lastAltitudeAbs
@@ -434,27 +877,32 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 buzzClick(light = false)
             }
         }
-
         btnResetAltitude.setOnClickListener {
             baseAltitude = null
             tvAltitudeRel.text = "0.0 m"
             buzzClick(light = true)
         }
 
+        // Noise
+        seekDbCalibration.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                dbCalOffset = progress - 15
+                tvDbCalOffset.text = if (dbCalOffset >= 0) "+$dbCalOffset dB" else "$dbCalOffset dB"
+                prefs.edit().putInt("db_cal_offset", dbCalOffset).apply()
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
         btnToggleMic.setOnClickListener {
             buzzClick(light = true)
-            if (isRecordingNoise) {
-                stopNoiseMeter()
-            } else {
-                ensureMicPermissionAndStart()
-            }
+            if (isRecordingNoise) stopNoiseMeter() else ensureMicPermissionAndStart()
         }
-
         findViewById<MaterialButton>(R.id.btnResetDb).setOnClickListener {
             dbSum = 0.0
             dbCount = 0
             dbPeak = 0.0
             smoothDb = 0.0
+            noiseGraphView.clear()
             tvDbAvg.text = "-- dB"
             tvDbPeak.text = "-- dB"
             tvDbValue.text = "--"
@@ -462,12 +910,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             buzzClick(light = true)
         }
 
+        // Torch / Morse
         btnTorchToggle.setOnClickListener {
             buzzClick(light = false)
             stopBlinkLoop()
             setTorch(!isTorchOn)
         }
-
         btnSosToggle.setOnClickListener {
             buzzClick(light = false)
             if (isBlinking) {
@@ -477,7 +925,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 startMorsePattern("SOS", loop = true)
             }
         }
-
+        btnMorseModeFlash.setOnClickListener {
+            buzzClick(true)
+            morseOutputMode = 0
+            btnMorseModeFlash.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
+            btnMorseModeBeep.setBackgroundColor(ContextCompat.getColor(this, R.color.btn_secondary))
+        }
+        btnMorseModeBeep.setOnClickListener {
+            buzzClick(true)
+            morseOutputMode = 1
+            btnMorseModeFlash.setBackgroundColor(ContextCompat.getColor(this, R.color.btn_secondary))
+            btnMorseModeBeep.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
+        }
         btnSendMorse.setOnClickListener {
             buzzClick(light = true)
             val text = etMorseInput.text.toString().trim().uppercase(Locale.US)
@@ -492,6 +951,323 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 startMorsePattern(text, loop = false)
             }
         }
+
+        // Screw Gauge (M2..M12 + custom 1.0..25.0 mm)
+        val screwPresets = listOf(
+            Triple(R.id.btnM2, 2.0f, "M2 • Thân 2.0 mm • Bước ren thô 0.4 mm • Cờ-lê 4 mm"),
+            Triple(R.id.btnM25, 2.5f, "M2.5 • Thân 2.5 mm • Bước ren thô 0.45 mm • Cờ-lê 5 mm"),
+            Triple(R.id.btnM3, 3.0f, "M3 • Thân 3.0 mm • Bước ren thô 0.5 mm • Cờ-lê 5.5 mm"),
+            Triple(R.id.btnM4, 4.0f, "M4 • Thân 4.0 mm • Bước ren thô 0.7 mm • Cờ-lê 7 mm"),
+            Triple(R.id.btnM5, 5.0f, "M5 • Thân 5.0 mm • Bước ren thô 0.8 mm • Cờ-lê 8 mm"),
+            Triple(R.id.btnM6, 6.0f, "M6 • Thân 6.0 mm • Bước ren thô 1.0 mm • Cờ-lê 10 mm"),
+            Triple(R.id.btnM8, 8.0f, "M8 • Thân 8.0 mm • Bước ren thô 1.25 mm • Cờ-lê 13 mm"),
+            Triple(R.id.btnM10, 10.0f, "M10 • Thân 10.0 mm • Bước ren thô 1.5 mm • Cờ-lê 17 mm"),
+            Triple(R.id.btnM12, 12.0f, "M12 • Thân 12.0 mm • Bước ren thô 1.75 mm • Cờ-lê 19 mm")
+        )
+        val activeBtnBg = ContextCompat.getColor(this, R.color.accent)
+        val inactiveBtnBg = ContextCompat.getColor(this, R.color.btn_secondary)
+
+        fun highlightScrewButton(selectedId: Int) {
+            screwPresets.forEach { (id, _, _) ->
+                findViewById<MaterialButton>(id).setBackgroundColor(
+                    if (id == selectedId) activeBtnBg else inactiveBtnBg
+                )
+            }
+        }
+
+        screwPresets.forEach { (id, mm, spec) ->
+            findViewById<MaterialButton>(id).setOnClickListener {
+                buzzClick(light = true)
+                screwGaugeView.setGauge(mm, spec.substringBefore(" •"))
+                tvScrewSpec.text = spec
+                seekScrewMm.progress = ((mm - 1.0f) * 10f).toInt().coerceIn(0, 240)
+                highlightScrewButton(id)
+            }
+        }
+
+        seekScrewMm.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val mm = 1.0f + progress / 10.0f
+                val matched = screwPresets.firstOrNull { abs(it.second - mm) < 0.08f }
+                if (matched != null) {
+                    screwGaugeView.setGauge(matched.second, matched.third.substringBefore(" •"))
+                    tvScrewSpec.text = matched.third
+                    highlightScrewButton(matched.first)
+                } else {
+                    screwGaugeView.setGauge(mm, "Tùy chỉnh")
+                    tvScrewSpec.text = String.format(Locale.getDefault(), "Tùy chỉnh • Ø %.1f mm (≈ %.3f inch)", mm, mm / 25.4f)
+                    highlightScrewButton(-1)
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        // Speaker / Tone Generator
+        seekToneFreq.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                currentToneFreq = (100 + progress).toDouble()
+                tvToneFreq.text = "${currentToneFreq.toInt()} Hz"
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        btnSpeakerLeft.setOnClickListener { selectSpeakerChannel(-1) }
+        btnSpeakerBoth.setOnClickListener { selectSpeakerChannel(0) }
+        btnSpeakerRight.setOnClickListener { selectSpeakerChannel(1) }
+
+        btnToggleTone.setOnClickListener {
+            buzzClick(light = true)
+            if (isTonePlaying) stopTone() else startTone(currentToneFreq)
+        }
+        btnWaterEject.setOnClickListener {
+            buzzClick(light = false)
+            if (isTonePlaying && currentToneFreq.toInt() == 165) {
+                stopTone()
+            } else {
+                currentToneFreq = 165.0
+                seekToneFreq.progress = 65
+                tvToneFreq.text = "165 Hz"
+                selectSpeakerChannel(0)
+                startTone(165.0)
+            }
+        }
+
+        // LED Scroller
+        findViewById<MaterialButton>(R.id.btnLedGreen).setOnClickListener { selectedLedColor = Color.parseColor("#10B981"); buzzClick(true) }
+        findViewById<MaterialButton>(R.id.btnLedRed).setOnClickListener { selectedLedColor = Color.parseColor("#EF4444"); buzzClick(true) }
+        findViewById<MaterialButton>(R.id.btnLedYellow).setOnClickListener { selectedLedColor = Color.parseColor("#F59E0B"); buzzClick(true) }
+        findViewById<MaterialButton>(R.id.btnLedCyan).setOnClickListener { selectedLedColor = Color.parseColor("#06B6D4"); buzzClick(true) }
+        findViewById<MaterialButton>(R.id.btnLedWhite).setOnClickListener { selectedLedColor = Color.WHITE; buzzClick(true) }
+
+        seekLedSpeed.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val label = when {
+                    progress < 30 -> "Chậm"
+                    progress < 70 -> "Vừa"
+                    else -> "Nhanh"
+                }
+                tvLedSpeedLabel.text = "Tốc độ chạy: $label"
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+
+        findViewById<MaterialButton>(R.id.btnLaunchLed).setOnClickListener {
+            val msg = etLedText.text.toString().trim().ifEmpty { "TOOLS" }
+            val speed = 160f + seekLedSpeed.progress * 6.5f
+            val intent = Intent(this, LedActivity::class.java).apply {
+                putExtra("LED_TEXT", msg)
+                putExtra("LED_COLOR", selectedLedColor)
+                putExtra("LED_SPEED", speed)
+            }
+            startActivity(intent)
+        }
+
+        // Haptic Studio
+        findViewById<MaterialButton>(R.id.btnHapTick).setOnClickListener { testHaptic(0) }
+        findViewById<MaterialButton>(R.id.btnHapClick).setOnClickListener { testHaptic(1) }
+        findViewById<MaterialButton>(R.id.btnHapDouble).setOnClickListener { testHaptic(2) }
+        findViewById<MaterialButton>(R.id.btnHapHeavy).setOnClickListener { testHaptic(3) }
+        findViewById<MaterialButton>(R.id.btnHapLong).setOnClickListener { testHaptic(4) }
+        findViewById<MaterialButton>(R.id.btnHapPattern).setOnClickListener { testHaptic(5) }
+
+        // --- TIMER SUB-TABS ---
+        btnSubCube.setOnClickListener { selectTimerSub(0) }
+        btnSubF1.setOnClickListener { selectTimerSub(1) }
+        btnSubChess.setOnClickListener { selectTimerSub(2) }
+
+        // Cube / Speed Timer (hold ~0.45s to arm, release to start, tap to stop)
+        cubeTouchPad.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (cubeState == 3) {
+                        val elapsedMs = (SystemClock.elapsedRealtimeNanos() - cubeStartNs) / 1_000_000L
+                        cubeState = 0
+                        timerHandler.removeCallbacks(cubeTickRunnable)
+                        tvCubeTime.text = String.format(Locale.getDefault(), "%.3f", elapsedMs / 1000.0)
+                        tvCubeTime.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+                        tvCubeHint.text = "Giữ tay ~0.45s để bắt đầu lượt mới"
+                        recordCubeSolve(elapsedMs)
+                        buzzClick(light = false)
+                    } else if (cubeState == 0) {
+                        cubeState = 1
+                        tvCubeTime.setTextColor(ContextCompat.getColor(this, R.color.danger))
+                        tvCubeHint.text = "Giữ yên tay..."
+                        timerHandler.postDelayed(cubeReadyRunnable, 450L)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (cubeState == 1) {
+                        timerHandler.removeCallbacks(cubeReadyRunnable)
+                        cubeState = 0
+                        tvCubeTime.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+                        tvCubeHint.text = "Nhả hơi sớm — giữ ~0.45s đến khi xanh lá nhé"
+                    } else if (cubeState == 2) {
+                        cubeState = 3
+                        cubeStartNs = SystemClock.elapsedRealtimeNanos()
+                        tvCubeTime.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+                        tvCubeHint.text = "Chạm bất kỳ đâu trong khung để dừng!"
+                        timerHandler.post(cubeTickRunnable)
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+
+        findViewById<MaterialButton>(R.id.btnCubeClear).setOnClickListener {
+            cubeSolvesMs.clear()
+            tvCubeBest.text = "--"
+            tvCubeAo5.text = "--"
+            tvCubeRecent.text = "Gần đây: Chưa có lượt nào"
+            tvCubeTime.text = "0.000"
+            buzzClick(light = true)
+        }
+
+        // F1 Reaction Lights
+        updateF1AudioStatusUi()
+        btnF1SrcLights.setOnClickListener {
+            buzzClick(true)
+            f1SourceMode = 0
+            cancelF1Sequence()
+            stopF1Recording()
+            stopF1MediaPlayer()
+            cardF1CustomAudio.visibility = View.GONE
+            btnF1SrcLights.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
+            btnF1SrcAudio.setBackgroundColor(ContextCompat.getColor(this, R.color.btn_secondary))
+            updateF1IdleHint()
+        }
+        btnF1SrcAudio.setOnClickListener {
+            buzzClick(true)
+            f1SourceMode = 1
+            cancelF1Sequence()
+            cardF1CustomAudio.visibility = View.VISIBLE
+            btnF1SrcLights.setBackgroundColor(ContextCompat.getColor(this, R.color.btn_secondary))
+            btnF1SrcAudio.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
+            updateF1IdleHint()
+        }
+        btnF1TrigTap.setOnClickListener {
+            buzzClick(true)
+            f1TriggerMode = 0
+            cancelF1Sequence()
+            btnF1TrigTap.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
+            btnF1TrigHold.setBackgroundColor(ContextCompat.getColor(this, R.color.btn_secondary))
+            updateF1IdleHint()
+        }
+        btnF1TrigHold.setOnClickListener {
+            buzzClick(true)
+            f1TriggerMode = 1
+            cancelF1Sequence()
+            btnF1TrigTap.setBackgroundColor(ContextCompat.getColor(this, R.color.btn_secondary))
+            btnF1TrigHold.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
+            updateF1IdleHint()
+        }
+        btnF1Record.setOnClickListener {
+            buzzClick(false)
+            if (isF1Recording) {
+                stopF1Recording()
+            } else {
+                ensureMicAndStartF1Record()
+            }
+        }
+        btnF1PickAudio.setOnClickListener {
+            buzzClick(true)
+            stopF1Recording()
+            f1AudioPickerLauncher.launch(arrayOf("audio/*"))
+        }
+        btnF1PreviewAudio.setOnClickListener {
+            buzzClick(true)
+            playF1CustomAudio()
+        }
+        f1TouchPad.setOnTouchListener { _, event ->
+            if (f1TriggerMode == 0) {
+                if (event.action == MotionEvent.ACTION_DOWN) {
+                    onF1PadTap()
+                    true
+                } else {
+                    false
+                }
+            } else {
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        if (f1State == 0 || f1State == 3) {
+                            startF1Sequence()
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        when (f1State) {
+                            1 -> {
+                                cancelF1Sequence()
+                                f1State = 3
+                                tvF1Result.text = "THẢ SỚM!"
+                                tvF1Result.setTextColor(ContextCompat.getColor(this, R.color.danger))
+                                tvF1Hint.text = "Jump Start! Giữ tay để thử lại"
+                                buzzClick(light = false)
+                            }
+                            2 -> completeF1Reaction()
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+
+        // Chess Clock Presets
+        val chessPresets = listOf(
+            Triple(R.id.btnChess1_0, 1, 0),
+            Triple(R.id.btnChess3_2, 3, 2),
+            Triple(R.id.btnChess5_0, 5, 0),
+            Triple(R.id.btnChess10_0, 10, 0),
+            Triple(R.id.btnChess15_10, 15, 10)
+        )
+        chessPresets.forEach { (id, m, inc) ->
+            findViewById<MaterialButton>(id).setOnClickListener {
+                buzzClick(light = true)
+                etChessMinutes.setText("$m")
+                etChessInc.setText("$inc")
+                chessPresets.forEach { (otherId, _, _) ->
+                    findViewById<MaterialButton>(otherId).setBackgroundColor(
+                        ContextCompat.getColor(this, if (otherId == id) R.color.accent else R.color.btn_secondary)
+                    )
+                }
+            }
+        }
+        findViewById<MaterialButton>(R.id.btnStartChess).setOnClickListener {
+            val mins = etChessMinutes.text.toString().toIntOrNull()?.coerceIn(1, 180) ?: 5
+            val inc = etChessInc.text.toString().toIntOrNull()?.coerceIn(0, 60) ?: 0
+            startActivity(Intent(this, ChessClockActivity::class.java).apply {
+                putExtra("MINUTES", mins)
+                putExtra("INC_SEC", inc)
+            })
+        }
+    }
+
+    private fun selectSpeakerChannel(channel: Int) {
+        stereoChannel = channel
+        val activeBg = ContextCompat.getColor(this, R.color.accent)
+        val inactiveBg = ContextCompat.getColor(this, R.color.btn_secondary)
+        val activeText = ContextCompat.getColor(this, R.color.text_primary)
+        val inactiveText = ContextCompat.getColor(this, R.color.text_secondary)
+
+        val map = listOf(btnSpeakerLeft to -1, btnSpeakerBoth to 0, btnSpeakerRight to 1)
+        for ((btn, ch) in map) {
+            btn.setBackgroundColor(if (ch == channel) activeBg else inactiveBg)
+            btn.setTextColor(if (ch == channel) activeText else inactiveText)
+        }
+        applyStereoGain()
+    }
+
+    private fun applyStereoGain() {
+        val left = if (stereoChannel == 1) 0f else 1f
+        val right = if (stereoChannel == -1) 0f else 1f
+        audioTrack?.setVolume(1f)
+        @Suppress("DEPRECATION")
+        audioTrack?.setStereoVolume(left, right)
     }
 
     private fun selectTab(index: Int) {
@@ -500,6 +1276,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             stopBlinkLoop()
             setTorch(false)
         }
+        if (currentTab == 9 && index != 9) stopTone()
+        if (currentTab == 12 && index != 12) {
+            cancelF1Sequence()
+            stopF1Recording()
+            stopF1MediaPlayer()
+        }
+        if (currentTab == 13 && index != 13 && !speedBackgroundEnabled) stopSpeedTracking()
 
         currentTab = index
         panels.forEachIndexed { i, panel ->
@@ -514,6 +1297,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             4 -> "Áp Suất & Độ Cao"
             5 -> "Đo Độ Ồn (dB)"
             6 -> "Đèn Pin & Morse"
+            7 -> "Thước Đo Màn Hình"
+            8 -> "Đo Size Ốc Vít"
+            9 -> "Đẩy Nước & Test Loa"
+            10 -> "Bảng Chữ LED"
+            11 -> "Test Motor Rung"
+            12 -> "Timer • Phản Xạ • Cờ Vua"
+            13 -> "Tốc Độ GPS"
+            14 -> "Đếm Lượt"
+            15 -> "Random"
             else -> "Thông Tin Máy"
         }
 
@@ -528,7 +1320,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
 
         registerSensorsForActiveTab()
-        if (index == 7) updateDeviceInfoPanel()
+        if (index == 16) updateDeviceInfoPanel()
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
@@ -605,16 +1397,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun handleLevelUpdate(ax: Float, ay: Float, az: Float) {
         val xDeg = Math.toDegrees(atan2(ax.toDouble(), sqrt((ay * ay + az * az).toDouble()))).toFloat()
         val yDeg = Math.toDegrees(atan2(ay.toDouble(), sqrt((ax * ax + az * az).toDouble()))).toFloat()
-
         rawXDeg = xDeg
         rawYDeg = yDeg
 
-        val calibratedX = xDeg - offsetXDeg
-        val calibratedY = yDeg - offsetYDeg
-
         val alpha = 0.22f
-        smoothXDeg += alpha * (calibratedX - smoothXDeg)
-        smoothYDeg += alpha * (calibratedY - smoothYDeg)
+        smoothXDeg += alpha * ((xDeg - offsetXDeg) - smoothXDeg)
+        smoothYDeg += alpha * ((yDeg - offsetYDeg) - smoothYDeg)
 
         val balanced = abs(smoothXDeg) < 0.8f && abs(smoothYDeg) < 0.8f
         bubbleLevelView.updateAngles(smoothXDeg, smoothYDeg, balanced)
@@ -634,9 +1422,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun handleCompassFallbackUpdate() {
-        val ok = SensorManager.getRotationMatrix(rotationMatrix, null, accelValues, magValues)
-        if (!ok) return
-
+        if (!SensorManager.getRotationMatrix(rotationMatrix, null, accelValues, magValues)) return
         SensorManager.getOrientation(rotationMatrix, orientationAngles)
         var azimuth = Math.toDegrees(orientationAngles[0].toDouble()).toFloat()
         if (azimuth < 0f) azimuth += 360f
@@ -740,23 +1526,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         tvPressureValue.text = String.format(Locale.getDefault(), "%.1f", hpa)
         tvAltitudeAbs.text = String.format(Locale.getDefault(), "%.0f m", altitude)
 
-        val base = baseAltitude
-        if (base != null) {
+        baseAltitude?.let { base ->
             val delta = altitude - base
             val sign = if (delta >= 0f) "+" else ""
             tvAltitudeRel.text = String.format(Locale.getDefault(), "%s%.1f m", sign, delta)
         }
     }
 
-    // --- NOISE (DECIBEL) METER ---
+    // --- UPGRADED NOISE (DECIBEL) METER ---
     private fun ensureMicPermissionAndStart() {
         val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            startNoiseMeter()
-        } else {
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
+        if (granted) startNoiseMeter() else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     @SuppressLint("MissingPermission")
@@ -773,15 +1554,34 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             return
         }
 
-        val recorder = AudioRecord(
-            MediaRecorder.AudioSource.MIC,
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-            minBuf
+        // Ưu tiên UNPROCESSED để tránh One UI tự nén/lọc làm tụt số dB
+        val sources = listOf(
+            MediaRecorder.AudioSource.UNPROCESSED,
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.MIC
         )
-        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-            recorder.release()
+
+        var recorder: AudioRecord? = null
+        for (src in sources) {
+            try {
+                val r = AudioRecord(
+                    src,
+                    sampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    minBuf
+                )
+                if (r.state == AudioRecord.STATE_INITIALIZED) {
+                    recorder = r
+                    break
+                } else {
+                    r.release()
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        if (recorder == null) {
             tvDbLabel.text = "Không khởi tạo được Micro"
             return
         }
@@ -798,28 +1598,40 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             while (isRecordingNoise) {
                 val read = recorder.read(buffer, 0, buffer.size)
                 if (read > 0) {
+                    if (isRecordingNoiseWav) {
+                        writePcmToWav(buffer, read)
+                    }
                     var sumSq = 0.0
                     for (i in 0 until read) {
                         val s = buffer[i].toDouble()
                         sumSq += s * s
                     }
                     val rms = sqrt(sumSq / read).coerceAtLeast(1.0)
-                    // Ước lượng mức dB SPL gần đúng từ PCM 16-bit
-                    val rawDb = (20.0 * log10(rms / 32768.0) + 96.0).coerceIn(20.0, 110.0)
-                    smoothDb = if (smoothDb == 0.0) rawDb else smoothDb + 0.2 * (rawDb - smoothDb)
+                    // Hiệu chuẩn nền +108 dB (sát thực tế hơn trên micro Galaxy) + offset người dùng chỉnh
+                    val rawDb = (20.0 * log10(rms / 32768.0) + 108.0 + dbCalOffset).coerceIn(20.0, 115.0)
+                    smoothDb = if (smoothDb == 0.0) rawDb else smoothDb + 0.22 * (rawDb - smoothDb)
 
                     dbSum += smoothDb
                     dbCount++
                     if (smoothDb > dbPeak) dbPeak = smoothDb
                     val avg = dbSum / dbCount
+                    val pitchHz = if (rms > 250.0) detectPitchHz(buffer, read, sampleRate) else -1.0
 
                     runOnUiThread {
                         if (!isRecordingNoise) return@runOnUiThread
                         val dbInt = smoothDb.toInt()
                         tvDbValue.text = "$dbInt"
                         progressDb.progress = dbInt.coerceIn(0, 110)
+                        noiseGraphView.addSample(smoothDb.toFloat())
                         tvDbAvg.text = String.format(Locale.getDefault(), "%.0f dB", avg)
                         tvDbPeak.text = String.format(Locale.getDefault(), "%.0f dB", dbPeak)
+                        if (pitchHz > 0.0) {
+                            tvPitchHz.text = String.format(Locale.getDefault(), "%.1f Hz", pitchHz)
+                            tvPitchNote.text = "Nốt: ${freqToNoteName(pitchHz)}"
+                        } else {
+                            tvPitchHz.text = "-- Hz"
+                            tvPitchNote.text = "Nốt: --"
+                        }
 
                         val (label, colorRes) = when {
                             dbInt < 40 -> "Yên tĩnh (phòng ngủ / thư viện)" to R.color.accent
@@ -836,24 +1648,84 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun stopNoiseMeter() {
+        if (isRecordingNoiseWav) stopNoiseWavRecording(saveToStorage = true)
         isRecordingNoise = false
-        try {
-            noiseThread?.join(250)
-        } catch (_: Exception) {
-        }
+        try { noiseThread?.join(250) } catch (_: Exception) {}
         noiseThread = null
-        try {
-            audioRecord?.stop()
-        } catch (_: Exception) {
-        }
-        try {
-            audioRecord?.release()
-        } catch (_: Exception) {
-        }
+        try { audioRecord?.stop() } catch (_: Exception) {}
+        try { audioRecord?.release() } catch (_: Exception) {}
         audioRecord = null
 
         btnToggleMic.text = "Bắt đầu đo"
         btnToggleMic.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
+        if (::tvPitchHz.isInitialized) {
+            tvPitchHz.text = "-- Hz"
+            tvPitchNote.text = "Nốt: --"
+        }
+    }
+
+    // --- TONE GENERATOR / WATER EJECT ---
+    private fun startTone(freqHz: Double) {
+        stopTone()
+        val sampleRate = 44100
+        val bufSize = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(sampleRate / 10)
+
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+            )
+            .setBufferSizeInBytes(bufSize)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+
+        audioTrack = track
+        applyStereoGain()
+        track.play()
+        isTonePlaying = true
+
+        btnToggleTone.text = "Dừng phát âm"
+        btnToggleTone.setBackgroundColor(ContextCompat.getColor(this, R.color.danger))
+
+        toneThread = Thread {
+            val samples = ShortArray(1024)
+            var phase = 0.0
+            while (isTonePlaying) {
+                val freq = currentToneFreq
+                val step = 2.0 * PI * freq / sampleRate
+                for (i in samples.indices) {
+                    samples[i] = (sin(phase) * Short.MAX_VALUE * 0.9).toInt().toShort()
+                    phase += step
+                    if (phase >= 2.0 * PI) phase -= 2.0 * PI
+                }
+                track.write(samples, 0, samples.size)
+            }
+        }.apply { start() }
+    }
+
+    private fun stopTone() {
+        isTonePlaying = false
+        try { toneThread?.join(200) } catch (_: Exception) {}
+        toneThread = null
+        try { audioTrack?.stop() } catch (_: Exception) {}
+        try { audioTrack?.release() } catch (_: Exception) {}
+        audioTrack = null
+
+        btnToggleTone.text = "Phát âm thử loa"
+        btnToggleTone.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
     }
 
     // --- FLASHLIGHT / SOS / MORSE ---
@@ -876,7 +1748,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun startMorsePattern(text: String, loop: Boolean) {
-        if (torchCameraId == null) {
+        if (morseOutputMode == 0 && torchCameraId == null) {
             Toast.makeText(this, "Máy không có đèn flash sau", Toast.LENGTH_SHORT).show()
             return
         }
@@ -885,11 +1757,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         tvMorsePreview.text = encoded.ifEmpty { "Không có ký tự hợp lệ (dùng A-Z, 0-9)" }
         if (encoded.isEmpty()) return
 
+        val useBeepVibrate = (morseOutputMode == 1)
         isBlinking = true
         btnSosToggle.text = "Dừng chớp"
         btnSendMorse.text = "Dừng phát"
 
-        val unitMs = 170L
+        val unitMs = 160L
         blinkThread = Thread {
             try {
                 do {
@@ -897,15 +1770,25 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         if (!isBlinking) break
                         when (ch) {
                             '.' -> {
-                                setTorch(true)
-                                Thread.sleep(unitMs)
-                                setTorch(false)
+                                if (useBeepVibrate) {
+                                    vibrator?.vibrate(VibrationEffect.createOneShot(unitMs, VibrationEffect.DEFAULT_AMPLITUDE))
+                                    playBeepBlocking(760.0, unitMs)
+                                } else {
+                                    setTorch(true)
+                                    Thread.sleep(unitMs)
+                                    setTorch(false)
+                                }
                                 Thread.sleep(unitMs)
                             }
                             '-' -> {
-                                setTorch(true)
-                                Thread.sleep(unitMs * 3)
-                                setTorch(false)
+                                if (useBeepVibrate) {
+                                    vibrator?.vibrate(VibrationEffect.createOneShot(unitMs * 3, VibrationEffect.DEFAULT_AMPLITUDE))
+                                    playBeepBlocking(760.0, unitMs * 3)
+                                } else {
+                                    setTorch(true)
+                                    Thread.sleep(unitMs * 3)
+                                    setTorch(false)
+                                }
                                 Thread.sleep(unitMs)
                             }
                             ' ' -> Thread.sleep(unitMs * 2)
@@ -926,12 +1809,73 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }.apply { start() }
     }
 
+    private fun playBeepBlocking(freqHz: Double, durationMs: Long) {
+        val sampleRate = 44100
+        val numSamples = ((sampleRate * durationMs) / 1000L).toInt().coerceAtLeast(1)
+        val pcm = ShortArray(numSamples)
+        val fadeSamples = (sampleRate * 0.006).toInt().coerceAtLeast(1)
+        for (i in 0 until numSamples) {
+            val env = when {
+                i < fadeSamples -> i.toDouble() / fadeSamples
+                i > numSamples - fadeSamples -> (numSamples - i).toDouble() / fadeSamples
+                else -> 1.0
+            }
+            val angle = 2.0 * PI * i * freqHz / sampleRate
+            pcm[i] = (sin(angle) * env * 22000.0).toInt().toShort()
+        }
+        var track: AudioTrack? = null
+        try {
+            track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(numSamples * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+            track.write(pcm, 0, numSamples)
+            track.play()
+            Thread.sleep(durationMs)
+        } catch (_: Exception) {
+        } finally {
+            try { track?.stop() } catch (_: Exception) {}
+            try { track?.release() } catch (_: Exception) {}
+        }
+    }
+
     private fun stopBlinkLoop() {
         isBlinking = false
         blinkThread?.interrupt()
         blinkThread = null
         btnSosToggle.text = "Chớp SOS khẩn cấp"
         btnSendMorse.text = "Phát mã Morse"
+    }
+
+    // --- HAPTIC STUDIO ---
+    private fun testHaptic(mode: Int) {
+        val vib = vibrator ?: return
+        when (mode) {
+            0 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)) else vib.vibrate(VibrationEffect.createOneShot(15L, VibrationEffect.DEFAULT_AMPLITUDE))
+            1 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)) else vib.vibrate(VibrationEffect.createOneShot(30L, VibrationEffect.DEFAULT_AMPLITUDE))
+            2 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK)) else vib.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 30, 60, 30), -1))
+            3 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)) else vib.vibrate(VibrationEffect.createOneShot(60L, 255))
+            4 -> vib.vibrate(VibrationEffect.createOneShot(350L, VibrationEffect.DEFAULT_AMPLITUDE))
+            5 -> vib.vibrate(
+                VibrationEffect.createWaveform(
+                    longArrayOf(0, 100, 100, 100, 100, 100, 200, 300, 100, 300, 100, 300, 200, 100, 100, 100, 100, 100),
+                    -1
+                )
+            )
+        }
     }
 
     // --- DEVICE INFO ---
@@ -965,11 +1909,267 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             append("• Tổng số cảm biến: ${allSensors.size}")
         }
 
-        val keyNames = allSensors.take(16).joinToString("\n") { s ->
-            "• ${s.name}"
-        }
+        val keyNames = allSensors.take(16).joinToString("\n") { s -> "• ${s.name}" }
         val extra = if (allSensors.size > 16) "\n... và ${allSensors.size - 16} cảm biến khác" else ""
         tvSensorList.text = keyNames + extra
+    }
+
+    // --- TIMER HELPERS ---
+    private fun selectTimerSub(sub: Int) {
+        if (sub != 1) cancelF1Sequence()
+        subPanelCube.visibility = if (sub == 0) View.VISIBLE else View.GONE
+        subPanelF1.visibility = if (sub == 1) View.VISIBLE else View.GONE
+        subPanelChess.visibility = if (sub == 2) View.VISIBLE else View.GONE
+
+        val activeBg = ContextCompat.getColor(this, R.color.accent)
+        val inactiveBg = ContextCompat.getColor(this, R.color.btn_secondary)
+        val activeText = ContextCompat.getColor(this, R.color.text_primary)
+        val inactiveText = ContextCompat.getColor(this, R.color.text_secondary)
+
+        listOf(btnSubCube, btnSubF1, btnSubChess).forEachIndexed { i, btn ->
+            btn.setBackgroundColor(if (i == sub) activeBg else inactiveBg)
+            btn.setTextColor(if (i == sub) activeText else inactiveText)
+        }
+        buzzClick(light = true)
+    }
+
+    private fun recordCubeSolve(ms: Long) {
+        cubeSolvesMs.add(ms)
+        val best = cubeSolvesMs.minOrNull() ?: ms
+        tvCubeBest.text = String.format(Locale.getDefault(), "%.3fs", best / 1000.0)
+
+        if (cubeSolvesMs.size >= 5) {
+            val last5 = cubeSolvesMs.takeLast(5).sorted()
+            val avgMs = (last5[1] + last5[2] + last5[3]) / 3.0
+            tvCubeAo5.text = String.format(Locale.getDefault(), "%.3fs", avgMs / 1000.0)
+        }
+
+        val recent = cubeSolvesMs.takeLast(5).reversed().joinToString("  •  ") {
+            String.format(Locale.getDefault(), "%.2fs", it / 1000.0)
+        }
+        tvCubeRecent.text = "Gần đây (${cubeSolvesMs.size} lượt): $recent"
+    }
+
+    private fun onF1PadTap() {
+        when (f1State) {
+            0, 3 -> startF1Sequence()
+            1 -> {
+                cancelF1Sequence()
+                f1State = 3
+                tvF1Result.text = "BẤM SỚM!"
+                tvF1Result.setTextColor(ContextCompat.getColor(this, R.color.danger))
+                tvF1Hint.text = "Jump Start! Chạm để thử lại"
+                buzzClick(light = false)
+            }
+            2 -> completeF1Reaction()
+        }
+    }
+
+    private fun completeF1Reaction() {
+        val reactionMs = (SystemClock.elapsedRealtimeNanos() - f1GoNs) / 1_000_000L
+        f1State = 3
+        val actionHint = if (f1TriggerMode == 1) "Giữ tay để thử lại" else "Chạm để thử lại"
+        tvF1Result.text = "$reactionMs ms"
+        tvF1Result.setTextColor(ContextCompat.getColor(this, R.color.accent))
+        tvF1Hint.text = when {
+            reactionMs < 200 -> "Phản xạ cấp tay đua! $actionHint"
+            reactionMs < 260 -> "Rất nhanh! $actionHint"
+            else -> "Ổn rồi! $actionHint"
+        }
+        if (reactionMs < f1BestMs) {
+            f1BestMs = reactionMs
+            prefs.edit().putLong("f1_best_ms", f1BestMs).apply()
+            tvF1Best.text = "$f1BestMs ms"
+        }
+        buzzClick(light = false)
+    }
+
+    private fun updateF1IdleHint() {
+        val trig = if (f1TriggerMode == 1) "Giữ tay trên ô để bắt đầu • Thả tay khi có tín hiệu!" else "Chạm vào đây để bắt đầu • Chạm nhanh khi có tín hiệu!"
+        val src = if (f1SourceMode == 1) " (âm thanh riêng)" else " (5 đèn + bíp)"
+        tvF1Hint.text = trig + src
+    }
+
+    private fun startF1Sequence() {
+        if (f1SourceMode == 1 && (f1CustomAudioFile == null || !f1CustomAudioFile!!.exists())) {
+            Toast.makeText(this, "Hãy ghi âm hoặc tải file âm thanh trước nhé", Toast.LENGTH_SHORT).show()
+            return
+        }
+        cancelF1Sequence()
+        stopF1MediaPlayer()
+        f1State = 1
+        setF1Lights(0)
+
+        if (f1SourceMode == 0) {
+            tvF1Result.text = "Chờ đèn..."
+            tvF1Result.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+            tvF1Hint.text = if (f1TriggerMode == 1) "Giữ nguyên tay... đợi 5 đèn tắt + tiếng bíp!" else "Đợi 5 đèn tắt + tiếng bíp rồi mới chạm!"
+
+            for (i in 1..5) {
+                val r = Runnable { setF1Lights(i) }
+                f1SeqRunnables.add(r)
+                timerHandler.postDelayed(r, i * 850L)
+            }
+
+            val randomDelay = (1200L..3800L).random()
+            val goRunnable = Runnable {
+                setF1Lights(0)
+                f1State = 2
+                f1GoNs = SystemClock.elapsedRealtimeNanos()
+                tvF1Result.text = if (f1TriggerMode == 1) "THẢ!" else "CHẠM!"
+                tvF1Result.setTextColor(ContextCompat.getColor(this, R.color.accent))
+                Thread { playBeepBlocking(1050.0, 120L) }.start()
+            }
+            f1SeqRunnables.add(goRunnable)
+            timerHandler.postDelayed(goRunnable, 5 * 850L + randomDelay)
+        } else {
+            tvF1Result.text = "Lắng nghe..."
+            tvF1Result.setTextColor(ContextCompat.getColor(this, R.color.warn))
+            tvF1Hint.text = if (f1TriggerMode == 1) "Giữ nguyên tay... thả ngay khi nghe tiếng!" else "Chạm ngay khi nghe âm thanh phát ra!"
+
+            val randomDelay = (1500L..4200L).random()
+            val goRunnable = Runnable {
+                f1State = 2
+                f1GoNs = SystemClock.elapsedRealtimeNanos()
+                tvF1Result.text = if (f1TriggerMode == 1) "THẢ!" else "CHẠM!"
+                tvF1Result.setTextColor(ContextCompat.getColor(this, R.color.accent))
+                playF1CustomAudio()
+            }
+            f1SeqRunnables.add(goRunnable)
+            timerHandler.postDelayed(goRunnable, randomDelay)
+        }
+    }
+
+    private fun ensureMicAndStartF1Record() {
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            startF1Recording()
+        } else {
+            pendingF1MicRecord = true
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun startF1Recording() {
+        stopF1MediaPlayer()
+        stopF1Recording()
+        val outFile = File(filesDir, "f1_custom_audio.m4a")
+        try {
+            val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                MediaRecorder(this)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }
+            rec.setAudioSource(MediaRecorder.AudioSource.MIC)
+            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            rec.setAudioEncodingBitRate(96000)
+            rec.setAudioSamplingRate(44100)
+            rec.setOutputFile(outFile.absolutePath)
+            rec.prepare()
+            rec.start()
+            f1MediaRecorder = rec
+            f1CustomAudioFile = outFile
+            isF1Recording = true
+            btnF1Record.text = "Dừng ghi"
+            btnF1Record.setBackgroundColor(ContextCompat.getColor(this, R.color.danger))
+            tvF1AudioStatus.text = "Đang ghi âm... bấm Dừng ghi khi xong"
+        } catch (_: Exception) {
+            tvF1AudioStatus.text = "Không ghi âm được trên máy này"
+            isF1Recording = false
+        }
+    }
+
+    private fun stopF1Recording() {
+        if (!isF1Recording && f1MediaRecorder == null) return
+        try { f1MediaRecorder?.stop() } catch (_: Exception) {}
+        try { f1MediaRecorder?.release() } catch (_: Exception) {}
+        f1MediaRecorder = null
+        isF1Recording = false
+        val f = f1CustomAudioFile
+        if (f != null && f.exists() && f.length() > 0L) {
+            prefs.edit().putString("f1_custom_audio_path", f.absolutePath).apply()
+        }
+        if (::btnF1Record.isInitialized) {
+            btnF1Record.text = "Ghi âm"
+            btnF1Record.setBackgroundColor(ContextCompat.getColor(this, R.color.btn_secondary))
+            updateF1AudioStatusUi()
+        }
+    }
+
+    private fun copyPickedF1Audio(uri: Uri) {
+        try {
+            val outFile = File(filesDir, "f1_custom_audio_file")
+            contentResolver.openInputStream(uri)?.use { input ->
+                outFile.outputStream().use { output ->
+                    input.copyTo(output)
+                }
+            }
+            if (outFile.exists() && outFile.length() > 0L) {
+                f1CustomAudioFile = outFile
+                prefs.edit().putString("f1_custom_audio_path", outFile.absolutePath).apply()
+                updateF1AudioStatusUi()
+                Toast.makeText(this, "Đã lưu file âm thanh!", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "File âm thanh trống", Toast.LENGTH_SHORT).show()
+            }
+        } catch (_: Exception) {
+            Toast.makeText(this, "Không đọc được file âm thanh", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun playF1CustomAudio() {
+        val f = f1CustomAudioFile
+        if (f == null || !f.exists() || f.length() == 0L) {
+            Toast.makeText(this, "Chưa có âm thanh nào được lưu", Toast.LENGTH_SHORT).show()
+            return
+        }
+        stopF1MediaPlayer()
+        try {
+            f1MediaPlayer = MediaPlayer().apply {
+                setDataSource(f.absolutePath)
+                setOnCompletionListener { stopF1MediaPlayer() }
+                prepare()
+                start()
+            }
+        } catch (_: Exception) {
+            stopF1MediaPlayer()
+            Toast.makeText(this, "Không phát được file âm thanh", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun stopF1MediaPlayer() {
+        try { f1MediaPlayer?.stop() } catch (_: Exception) {}
+        try { f1MediaPlayer?.release() } catch (_: Exception) {}
+        f1MediaPlayer = null
+    }
+
+    private fun updateF1AudioStatusUi() {
+        val f = f1CustomAudioFile
+        if (f != null && f.exists() && f.length() > 0L) {
+            val kb = (f.length() / 1024L).coerceAtLeast(1L)
+            tvF1AudioStatus.text = "Đã sẵn sàng âm thanh riêng (${kb} KB)"
+            tvF1AudioStatus.setTextColor(ContextCompat.getColor(this, R.color.accent))
+        } else {
+            tvF1AudioStatus.text = "Chưa có âm thanh riêng — ghi âm hoặc tải file lên"
+            tvF1AudioStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        }
+    }
+
+    private fun cancelF1Sequence() {
+        f1SeqRunnables.forEach { timerHandler.removeCallbacks(it) }
+        f1SeqRunnables.clear()
+        setF1Lights(0)
+        if (f1State == 1 || f1State == 2) f1State = 0
+    }
+
+    private fun setF1Lights(litCount: Int) {
+        val red = Color.parseColor("#EF4444")
+        val off = Color.parseColor("#1F2937")
+        f1Lights.forEachIndexed { i, v ->
+            v.setBackgroundColor(if (i < litCount) red else off)
+        }
     }
 
     private fun buzzClick(light: Boolean) {
@@ -981,4 +2181,521 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             vib.vibrate(VibrationEffect.createOneShot(if (light) 15L else 30L, VibrationEffect.DEFAULT_AMPLITUDE))
         }
     }
+
+    // --- PITCH DETECTION (AUTOCORRELATION TUNER) ---
+    private fun detectPitchHz(buffer: ShortArray, size: Int, sampleRate: Int): Double {
+        val window = minOf(size, 1024)
+        if (window < 256) return -1.0
+        val minLag = sampleRate / 1200 // max ~1200 Hz
+        val maxLag = minOf(sampleRate / 65, window / 2) // min ~65 Hz
+        if (minLag >= maxLag) return -1.0
+
+        var zeroLag = 0.0
+        for (i in 0 until window - maxLag) {
+            val s = buffer[i].toDouble()
+            zeroLag += s * s
+        }
+        if (zeroLag < 1.0) return -1.0
+
+        var bestLag = -1
+        var bestCorr = 0.0
+        for (lag in minLag..maxLag) {
+            var corr = 0.0
+            for (i in 0 until window - maxLag) {
+                corr += buffer[i].toDouble() * buffer[i + lag].toDouble()
+            }
+            val norm = corr / zeroLag
+            if (norm > bestCorr) {
+                bestCorr = norm
+                bestLag = lag
+            }
+        }
+        return if (bestLag > 0 && bestCorr > 0.35) sampleRate.toDouble() / bestLag else -1.0
+    }
+
+    private fun freqToNoteName(freqHz: Double): String {
+        val noteNames = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+        val midiFloat = 69.0 + 12.0 * (log10(freqHz / 440.0) / log10(2.0))
+        val midi = midiFloat.roundToInt()
+        val cents = ((midiFloat - midi) * 100.0).roundToInt()
+        val name = noteNames[((midi % 12) + 12) % 12]
+        val octave = (midi / 12) - 1
+        val sign = if (cents >= 0) "+" else ""
+        return "$name$octave ($sign${cents}¢)"
+    }
+
+    // --- TOOLS V5 SETUP: SPEEDOMETER / COUNTER / RANDOM ---
+    private fun setupV5Tools() {
+        // Noise WAV recorder
+        btnNoiseRecordWav.setOnClickListener {
+            buzzClick(false)
+            if (isRecordingNoiseWav) {
+                stopNoiseWavRecording(saveToStorage = true)
+            } else {
+                if (!isRecordingNoise) {
+                    val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        startNoiseMeter()
+                        startNoiseWavRecording()
+                    } else {
+                        pendingStartNoiseWav = true
+                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                } else {
+                    startNoiseWavRecording()
+                }
+            }
+        }
+
+        // Background GPS toggle
+        cbSpeedBackground.setOnCheckedChangeListener { _, checked ->
+            speedBackgroundEnabled = checked
+            if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            if (isTrackingSpeed) {
+                if (checked) {
+                    SpeedTrackingService.startOrUpdate(this, buildSpeedNotifText())
+                } else {
+                    SpeedTrackingService.stop(this)
+                }
+            }
+        }
+
+        // Speedometer
+        btnSpeedKmh.setOnClickListener { buzzClick(true); setSpeedUnit(0) }
+        btnSpeedMs.setOnClickListener { buzzClick(true); setSpeedUnit(1) }
+        btnSpeedMph.setOnClickListener { buzzClick(true); setSpeedUnit(2) }
+        btnSpeedToggle.setOnClickListener {
+            buzzClick(false)
+            if (isTrackingSpeed) stopSpeedTracking() else ensureLocationPermissionAndStart()
+        }
+        btnSpeedReset.setOnClickListener {
+            buzzClick(true)
+            lastSpeedMs = 0.0
+            maxSpeedMs = 0.0
+            speedSumMs = 0.0
+            speedSamples = 0
+            totalDistM = 0.0
+            lastGpsLocation = null
+            renderSpeedStats()
+            tvSpeedAcc.text = "Sai số GPS: -- m"
+            tvSpeedCoords.text = "Tọa độ: --"
+        }
+
+        // Counter
+        renderCounter()
+        btnStep1.setOnClickListener { buzzClick(true); setCounterStep(1) }
+        btnStep5.setOnClickListener { buzzClick(true); setCounterStep(5) }
+        btnStep10.setOnClickListener { buzzClick(true); setCounterStep(10) }
+        btnCounterPlus.setOnClickListener {
+            buzzClick(true)
+            counterValue += counterStep
+            saveAndRenderCounter()
+        }
+        btnCounterMinus.setOnClickListener {
+            buzzClick(true)
+            counterValue -= counterStep
+            saveAndRenderCounter()
+        }
+        btnCounterReset.setOnClickListener {
+            buzzClick(false)
+            counterValue = 0
+            saveAndRenderCounter()
+        }
+
+        // Random
+        btnSubCoin.setOnClickListener { buzzClick(true); selectRandomSub(0) }
+        btnSubDice.setOnClickListener { buzzClick(true); selectRandomSub(1) }
+        btnSubNumber.setOnClickListener { buzzClick(true); selectRandomSub(2) }
+
+        btnFlipCoin.setOnClickListener {
+            buzzClick(false)
+            val isHeads = Random.nextBoolean()
+            if (isHeads) {
+                coinHeads++
+                tvCoinResult.text = "NGỬA"
+                tvCoinResult.setTextColor(ContextCompat.getColor(this, R.color.accent))
+            } else {
+                coinTails++
+                tvCoinResult.text = "SẤP"
+                tvCoinResult.setTextColor(ContextCompat.getColor(this, R.color.warn))
+            }
+            tvCoinStats.text = "Sấp: $coinTails  •  Ngửa: $coinHeads"
+        }
+        btnResetCoin.setOnClickListener {
+            buzzClick(true)
+            coinHeads = 0
+            coinTails = 0
+            tvCoinResult.text = "TUNG?"
+            tvCoinResult.setTextColor(ContextCompat.getColor(this, R.color.warn))
+            tvCoinStats.text = "Sấp: 0  •  Ngửa: 0"
+        }
+
+        diceCountBtns.forEachIndexed { idx, btn ->
+            btn.setOnClickListener {
+                buzzClick(true)
+                diceCount = idx + 1
+                updateDiceCountButtons()
+            }
+        }
+        updateDiceCountButtons()
+        btnRollDice.setOnClickListener {
+            buzzClick(false)
+            val faces = arrayOf("⚀", "⚁", "⚂", "⚃", "⚄", "⚅")
+            val rolls = List(diceCount) { Random.nextInt(1, 7) }
+            tvDiceFaces.text = rolls.joinToString(" ") { faces[it - 1] }
+            tvDiceDetail.text = "Chi tiết: ${rolls.joinToString(" + ")}"
+            tvDiceTotal.text = "Tổng: ${rolls.sum()}"
+        }
+
+        btnPickNumber.setOnClickListener {
+            buzzClick(false)
+            val minV = etRandMin.text.toString().toIntOrNull()
+            val maxV = etRandMax.text.toString().toIntOrNull()
+            if (minV == null || maxV == null || minV > maxV) {
+                Toast.makeText(this, "Khoảng số chưa hợp lệ", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val rangeSize = (maxV.toLong() - minV.toLong() + 1L)
+            if (rangeSize > 1000000L && cbNoRepeat.isChecked) {
+                Toast.makeText(this, "Khoảng quá lớn cho chế độ không lặp", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val picked = if (cbNoRepeat.isChecked) {
+                val available = (minV..maxV).filter { it !in usedRandNumbers }
+                if (available.isEmpty()) {
+                    Toast.makeText(this, "Đã quay hết tất cả số trong khoảng!", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val num = available[Random.nextInt(available.size)]
+                usedRandNumbers.add(num)
+                num
+            } else {
+                Random.nextInt(minV, maxV + 1)
+            }
+            tvRandNumber.text = picked.toString()
+            randHistory.add(0, picked)
+            if (randHistory.size > 15) randHistory.removeAt(randHistory.lastIndex)
+            tvRandHistory.text = "Lịch sử: ${randHistory.joinToString(", ")}"
+        }
+        btnResetNumber.setOnClickListener {
+            buzzClick(true)
+            usedRandNumbers.clear()
+            randHistory.clear()
+            tvRandNumber.text = "--"
+            tvRandHistory.text = "Lịch sử: --"
+        }
+    }
+
+    // --- SPEEDOMETER HELPERS ---
+    private fun setSpeedUnit(unit: Int) {
+        speedUnit = unit
+        val active = ContextCompat.getColor(this, R.color.accent)
+        val inactive = ContextCompat.getColor(this, R.color.btn_secondary)
+        btnSpeedKmh.setBackgroundColor(if (unit == 0) active else inactive)
+        btnSpeedMs.setBackgroundColor(if (unit == 1) active else inactive)
+        btnSpeedMph.setBackgroundColor(if (unit == 2) active else inactive)
+        tvSpeedUnit.text = when (unit) {
+            1 -> "m/s"
+            2 -> "mph"
+            else -> "km/h"
+        }
+        renderSpeedStats()
+    }
+
+    private fun formatSpeed(ms: Double): String {
+        val valConv = when (speedUnit) {
+            1 -> ms
+            2 -> ms * 2.236936
+            else -> ms * 3.6
+        }
+        return String.format(Locale.getDefault(), "%.1f", valConv)
+    }
+
+    private fun renderSpeedStats() {
+        tvSpeedValue.text = formatSpeed(lastSpeedMs)
+        tvSpeedMax.text = formatSpeed(maxSpeedMs)
+        val avgMs = if (speedSamples > 0) speedSumMs / speedSamples else 0.0
+        tvSpeedAvg.text = formatSpeed(avgMs)
+        tvSpeedDist.text = String.format(Locale.getDefault(), "%.2f km", totalDistM / 1000.0)
+    }
+
+    private fun ensureLocationPermissionAndStart() {
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (fine || coarse) {
+            startSpeedTracking()
+        } else {
+            locationPermissionLauncher.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            )
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startSpeedTracking() {
+        if (isTrackingSpeed) return
+        val gpsEnabled = try { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) } catch (_: Exception) { false }
+        if (!gpsEnabled) {
+            tvSpeedStatus.text = "Hãy bật Vị trí (GPS) trên thanh trạng thái máy"
+            return
+        }
+        try {
+            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, gpsListener, Looper.getMainLooper())
+            isTrackingSpeed = true
+            btnSpeedToggle.text = "Dừng GPS"
+            btnSpeedToggle.setBackgroundColor(ContextCompat.getColor(this, R.color.danger))
+            tvSpeedStatus.text = "Đang dò vệ tinh GPS... (ra ngoài trời sẽ nhanh hơn)"
+            if (speedBackgroundEnabled) {
+                SpeedTrackingService.startOrUpdate(this, buildSpeedNotifText())
+            }
+        } catch (e: Exception) {
+            tvSpeedStatus.text = "Không khởi tạo được GPS"
+        }
+    }
+
+    private fun stopSpeedTracking() {
+        if (!isTrackingSpeed) return
+        try { locationManager.removeUpdates(gpsListener) } catch (_: Exception) {}
+        isTrackingSpeed = false
+        SpeedTrackingService.stop(this)
+        if (::btnSpeedToggle.isInitialized) {
+            btnSpeedToggle.text = "Bắt đầu GPS"
+            btnSpeedToggle.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
+            tvSpeedStatus.text = "Đã tạm dừng đo GPS"
+        }
+    }
+
+    private fun handleGpsUpdate(location: Location) {
+        val acc = if (location.hasAccuracy()) location.accuracy else 999f
+        tvSpeedAcc.text = String.format(Locale.getDefault(), "Sai số GPS: ±%.0f m", acc)
+        tvSpeedCoords.text = String.format(Locale.getDefault(), "%.5f, %.5f", location.latitude, location.longitude)
+
+        if (acc > 25f) {
+            tvSpeedStatus.text = "Tín hiệu yếu (±${acc.toInt()} m) — hãy ra nơi thoáng hơn"
+            return
+        }
+        tvSpeedStatus.text = "Tín hiệu GPS tốt (±${acc.toInt()} m)"
+
+        val rawMs = if (location.hasSpeed()) location.speed.toDouble() else 0.0
+        val filteredMs = if (rawMs < 0.5) 0.0 else rawMs
+        lastSpeedMs = filteredMs
+        if (filteredMs > maxSpeedMs) maxSpeedMs = filteredMs
+        if (filteredMs >= 0.5) {
+            speedSumMs += filteredMs
+            speedSamples++
+        }
+
+        val prev = lastGpsLocation
+        if (prev != null) {
+            val delta = prev.distanceTo(location)
+            if (delta >= 1.5f && delta < 500f) {
+                totalDistM += delta.toDouble()
+            }
+        }
+        lastGpsLocation = location
+        renderSpeedStats()
+        if (speedBackgroundEnabled && isTrackingSpeed) {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastNotifUpdateMs >= 1000L) {
+                lastNotifUpdateMs = now
+                SpeedTrackingService.updateText(this, buildSpeedNotifText())
+            }
+        }
+    }
+
+    private fun buildSpeedNotifText(): String {
+        val spd = formatSpeed(lastSpeedMs)
+        val unit = tvSpeedUnit.text.toString()
+        val dist = String.format(Locale.getDefault(), "%.2f km", totalDistM / 1000.0)
+        return "$spd $unit  •  Quãng đường: $dist"
+    }
+
+    // --- NOISE WAV RECORDER HELPERS ---
+    private fun startNoiseWavRecording() {
+        try {
+            val tmp = File(cacheDir, "noise_rec_tmp.wav")
+            if (tmp.exists()) tmp.delete()
+            val fos = FileOutputStream(tmp)
+            fos.write(ByteArray(44)) // placeholder WAV header
+            wavTempFile = tmp
+            wavOutStream = fos
+            wavBytesWritten = 0L
+            isRecordingNoiseWav = true
+            btnNoiseRecordWav.text = "Dừng & Lưu file (.WAV)"
+            btnNoiseRecordWav.setBackgroundColor(ContextCompat.getColor(this, R.color.danger))
+            tvNoiseRecStatus.text = "Đang ghi âm song song cùng đo dB..."
+            tvNoiseRecStatus.setTextColor(ContextCompat.getColor(this, R.color.danger))
+        } catch (_: Exception) {
+            isRecordingNoiseWav = false
+            tvNoiseRecStatus.text = "Không tạo được file ghi âm"
+        }
+    }
+
+    private fun writePcmToWav(buffer: ShortArray, read: Int) {
+        val fos = wavOutStream ?: return
+        try {
+            val byteBuf = ByteArray(read * 2)
+            for (i in 0 until read) {
+                val s = buffer[i].toInt()
+                byteBuf[i * 2] = (s and 0xFF).toByte()
+                byteBuf[i * 2 + 1] = ((s shr 8) and 0xFF).toByte()
+            }
+            fos.write(byteBuf)
+            wavBytesWritten += byteBuf.size
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun stopNoiseWavRecording(saveToStorage: Boolean) {
+        isRecordingNoiseWav = false
+        val fos = wavOutStream
+        wavOutStream = null
+        try { fos?.flush() } catch (_: Exception) {}
+        try { fos?.close() } catch (_: Exception) {}
+
+        val tmp = wavTempFile
+        val dataBytes = wavBytesWritten
+        wavTempFile = null
+        wavBytesWritten = 0L
+
+        if (::btnNoiseRecordWav.isInitialized) {
+            btnNoiseRecordWav.text = "Ghi âm lưu máy (.WAV)"
+            btnNoiseRecordWav.setBackgroundColor(ContextCompat.getColor(this, R.color.btn_secondary))
+        }
+
+        if (!saveToStorage || tmp == null || !tmp.exists() || dataBytes <= 0L) {
+            if (::tvNoiseRecStatus.isInitialized) {
+                tvNoiseRecStatus.text = "Chưa có dữ liệu ghi âm"
+                tvNoiseRecStatus.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            }
+            return
+        }
+
+        try {
+            writeWavHeader(tmp, dataBytes, 44100, 1, 16)
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            val fileName = "Tools_dB_$stamp.wav"
+            val savedMsg = saveWavToMusicTools(tmp, fileName)
+            tmp.delete()
+            if (::tvNoiseRecStatus.isInitialized) {
+                tvNoiseRecStatus.text = savedMsg
+                tvNoiseRecStatus.setTextColor(ContextCompat.getColor(this, R.color.accent))
+            }
+            Toast.makeText(this, savedMsg, Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            if (::tvNoiseRecStatus.isInitialized) {
+                tvNoiseRecStatus.text = "Lưu file thất bại"
+                tvNoiseRecStatus.setTextColor(ContextCompat.getColor(this, R.color.danger))
+            }
+        }
+    }
+
+    private fun writeWavHeader(file: File, totalAudioLen: Long, sampleRate: Int, channels: Int, bitsPerSample: Int) {
+        val totalDataLen = totalAudioLen + 36L
+        val byteRate = sampleRate.toLong() * channels * bitsPerSample / 8L
+        val header = ByteArray(44)
+        header[0] = 'R'.code.toByte(); header[1] = 'I'.code.toByte(); header[2] = 'F'.code.toByte(); header[3] = 'F'.code.toByte()
+        header[4] = (totalDataLen and 0xff).toByte()
+        header[5] = ((totalDataLen shr 8) and 0xff).toByte()
+        header[6] = ((totalDataLen shr 16) and 0xff).toByte()
+        header[7] = ((totalDataLen shr 24) and 0xff).toByte()
+        header[8] = 'W'.code.toByte(); header[9] = 'A'.code.toByte(); header[10] = 'V'.code.toByte(); header[11] = 'E'.code.toByte()
+        header[12] = 'f'.code.toByte(); header[13] = 'm'.code.toByte(); header[14] = 't'.code.toByte(); header[15] = ' '.code.toByte()
+        header[16] = 16; header[17] = 0; header[18] = 0; header[19] = 0
+        header[20] = 1; header[21] = 0
+        header[22] = channels.toByte(); header[23] = 0
+        header[24] = (sampleRate and 0xff).toByte()
+        header[25] = ((sampleRate shr 8) and 0xff).toByte()
+        header[26] = ((sampleRate shr 16) and 0xff).toByte()
+        header[27] = ((sampleRate shr 24) and 0xff).toByte()
+        header[28] = (byteRate and 0xff).toByte()
+        header[29] = ((byteRate shr 8) and 0xff).toByte()
+        header[30] = ((byteRate shr 16) and 0xff).toByte()
+        header[31] = ((byteRate shr 24) and 0xff).toByte()
+        header[32] = (channels * bitsPerSample / 8).toByte(); header[33] = 0
+        header[34] = bitsPerSample.toByte(); header[35] = 0
+        header[36] = 'd'.code.toByte(); header[37] = 'a'.code.toByte(); header[38] = 't'.code.toByte(); header[39] = 'a'.code.toByte()
+        header[40] = (totalAudioLen and 0xff).toByte()
+        header[41] = ((totalAudioLen shr 8) and 0xff).toByte()
+        header[42] = ((totalAudioLen shr 16) and 0xff).toByte()
+        header[43] = ((totalAudioLen shr 24) and 0xff).toByte()
+        RandomAccessFile(file, "rw").use { raf ->
+            raf.seek(0)
+            raf.write(header)
+        }
+    }
+
+    private fun saveWavToMusicTools(src: File, fileName: String): String {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
+                put(MediaStore.Audio.Media.MIME_TYPE, "audio/wav")
+                put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/Tools")
+                put(MediaStore.Audio.Media.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("MediaStore insert failed")
+            contentResolver.openOutputStream(uri)?.use { out ->
+                src.inputStream().use { inp -> inp.copyTo(out) }
+            }
+            values.clear()
+            values.put(MediaStore.Audio.Media.IS_PENDING, 0)
+            contentResolver.update(uri, values, null, null)
+            "Đã lưu: Music/Tools/$fileName"
+        } else {
+            val dir = File(getExternalFilesDir(Environment.DIRECTORY_MUSIC), "Tools")
+            if (!dir.exists()) dir.mkdirs()
+            val dst = File(dir, fileName)
+            src.copyTo(dst, overwrite = true)
+            "Đã lưu: ${dst.absolutePath}"
+        }
+    }
+
+    // --- COUNTER HELPERS ---
+    private fun setCounterStep(step: Int) {
+        counterStep = step
+        prefs.edit().putInt("counter_step", step).apply()
+        renderCounter()
+    }
+
+    private fun saveAndRenderCounter() {
+        prefs.edit().putInt("counter_val", counterValue).apply()
+        renderCounter()
+    }
+
+    private fun renderCounter() {
+        tvCounterValue.text = counterValue.toString()
+        btnCounterPlus.text = "+$counterStep"
+        btnCounterMinus.text = "-$counterStep"
+        val active = ContextCompat.getColor(this, R.color.accent)
+        val inactive = ContextCompat.getColor(this, R.color.btn_secondary)
+        btnStep1.setBackgroundColor(if (counterStep == 1) active else inactive)
+        btnStep5.setBackgroundColor(if (counterStep == 5) active else inactive)
+        btnStep10.setBackgroundColor(if (counterStep == 10) active else inactive)
+    }
+
+    // --- RANDOM HELPERS ---
+    private fun selectRandomSub(idx: Int) {
+        subPanelCoin.visibility = if (idx == 0) View.VISIBLE else View.GONE
+        subPanelDice.visibility = if (idx == 1) View.VISIBLE else View.GONE
+        subPanelNumber.visibility = if (idx == 2) View.VISIBLE else View.GONE
+        val active = ContextCompat.getColor(this, R.color.accent)
+        val inactive = ContextCompat.getColor(this, R.color.btn_secondary)
+        btnSubCoin.setBackgroundColor(if (idx == 0) active else inactive)
+        btnSubDice.setBackgroundColor(if (idx == 1) active else inactive)
+        btnSubNumber.setBackgroundColor(if (idx == 2) active else inactive)
+    }
+
+    private fun updateDiceCountButtons() {
+        val active = ContextCompat.getColor(this, R.color.accent)
+        val inactive = ContextCompat.getColor(this, R.color.btn_secondary)
+        diceCountBtns.forEachIndexed { i, btn ->
+            btn.setBackgroundColor(if (i + 1 == diceCount) active else inactive)
+        }
+    }
+
 }

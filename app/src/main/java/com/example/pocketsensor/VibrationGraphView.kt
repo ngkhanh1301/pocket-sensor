@@ -17,6 +17,8 @@ class VibrationGraphView @JvmOverloads constructor(
     private val maxPoints = 80
     private val samples = ArrayDeque<Float>(maxPoints)
     private var maxScale = 5f
+    private var fixedMaxScale: Float? = null
+    private var accentColorHex: String? = null
 
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -37,25 +39,39 @@ class VibrationGraphView @JvmOverloads constructor(
         color = Color.argb(40, 16, 185, 129)
     }
 
+    fun setFixedScale(maxVal: Float) {
+        fixedMaxScale = maxVal.coerceAtLeast(1f)
+        maxScale = fixedMaxScale!!
+    }
+
+    fun setAccentColor(hex: String) {
+        accentColorHex = hex
+        invalidate()
+    }
+
     fun addSample(magnitude: Float) {
         if (samples.size >= maxPoints) {
             samples.removeFirst()
         }
         samples.addLast(magnitude)
 
-        val currentMax = samples.maxOrNull() ?: 0f
-        maxScale = when {
-            currentMax > 12f -> 20f
-            currentMax > 6f -> 12f
-            currentMax > 3f -> 6f
-            else -> 4f
+        if (fixedMaxScale != null) {
+            maxScale = fixedMaxScale!!
+        } else {
+            val currentMax = samples.maxOrNull() ?: 0f
+            maxScale = when {
+                currentMax > 12f -> 20f
+                currentMax > 6f -> 12f
+                currentMax > 3f -> 6f
+                else -> 4f
+            }
         }
         invalidate()
     }
 
     fun clear() {
         samples.clear()
-        maxScale = 4f
+        maxScale = fixedMaxScale ?: 4f
         invalidate()
     }
 
@@ -63,11 +79,10 @@ class VibrationGraphView @JvmOverloads constructor(
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
-        val pad = 16f
+        val pad = 14f
         val plotH = h - pad * 2f
         if (plotH <= 0f || w <= 0f) return
 
-        // Lưới ngang
         for (i in 0..4) {
             val y = pad + (plotH / 4f) * i
             canvas.drawLine(0f, y, w, y, gridPaint)
@@ -99,11 +114,18 @@ class VibrationGraphView @JvmOverloads constructor(
         fillPath.lineTo(lastX, pad + plotH)
         fillPath.close()
 
-        val latest = samples.lastOrNull() ?: 0f
-        linePaint.color = when {
-            latest > 5f -> Color.parseColor("#EF4444")
-            latest > 1.5f -> Color.parseColor("#F59E0B")
-            else -> Color.parseColor("#10B981")
+        val customColor = accentColorHex
+        if (customColor != null) {
+            val c = Color.parseColor(customColor)
+            linePaint.color = c
+            fillPaint.color = Color.argb(45, Color.red(c), Color.green(c), Color.blue(c))
+        } else {
+            val latest = samples.lastOrNull() ?: 0f
+            linePaint.color = when {
+                latest > 5f -> Color.parseColor("#EF4444")
+                latest > 1.5f -> Color.parseColor("#F59E0B")
+                else -> Color.parseColor("#10B981")
+            }
         }
 
         canvas.drawPath(fillPath, fillPaint)
