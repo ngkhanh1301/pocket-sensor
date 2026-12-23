@@ -212,6 +212,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var btnMorseModeFlash: MaterialButton
     private lateinit var btnMorseModeBeep: MaterialButton
     private var morseOutputMode = 0
+    // Morse audio decoder (Mic)
+    private lateinit var btnMorseListen: MaterialButton
+    private lateinit var btnMorseDecodeClear: MaterialButton
+    private lateinit var tvMorseListenStatus: TextView
+    private lateinit var tvMorseDecodedRaw: TextView
+    private lateinit var tvMorseDecodedText: TextView
+    @Volatile private var isMorseListening = false
+    private var pendingMorseListen = false
+    private var morseListenThread: Thread? = null
+    private val morseCurrentLetter = StringBuilder()
+    private val morseDecodedRaw = StringBuilder()
+    private val morseDecodedText = StringBuilder()
 
     // F1 mode & custom audio controls
     private lateinit var btnF1SrcLights: MaterialButton
@@ -240,6 +252,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     // Noise pitch (Hz / Tuner)
     private lateinit var tvPitchHz: TextView
     private lateinit var tvPitchNote: TextView
+    private lateinit var tvPitchNotePeak: TextView
+    private var peakPitchHz = 0.0
+    private var peakPitchNote = "--"
     private lateinit var btnNoiseRecordWav: MaterialButton
     private lateinit var tvNoiseRecStatus: TextView
     @Volatile private var isRecordingNoiseWav = false
@@ -412,6 +427,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     pendingStartNoiseWav = false
                     startNoiseWavRecording()
                     startNoiseMeter()
+                } else if (pendingMorseListen) {
+                    pendingMorseListen = false
+                    startMorseListener()
                 } else if (pendingDbAutoCal) {
                     pendingDbAutoCal = false
                     startDbAutoCalibration()
@@ -541,7 +559,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     override fun onResume() {
         super.onResume()
         registerSensorsForActiveTab()
-        if (currentTab == 16) updateDeviceInfoPanel()
+        if (currentTab == 15) updateDeviceInfoPanel()
     }
 
     override fun onDestroy() {
@@ -556,6 +574,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         stopNoiseMeter()
         if (!speedBackgroundEnabled) stopSpeedTracking()
         stopBlinkLoop()
+        stopMorseListener()
         setTorch(false)
         stopTone()
         cancelF1Sequence()
@@ -613,7 +632,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             findViewById(R.id.panelScrew),
             findViewById(R.id.panelSpeaker),
             findViewById(R.id.panelLed),
-            findViewById(R.id.panelHaptic),
             findViewById(R.id.panelTimer),
             findViewById(R.id.panelSpeed),
             findViewById(R.id.panelCounter),
@@ -633,7 +651,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             findViewById(R.id.tabScrew),
             findViewById(R.id.tabSpeaker),
             findViewById(R.id.tabLed),
-            findViewById(R.id.tabHaptic),
             findViewById(R.id.tabTimer),
             findViewById(R.id.tabSpeed),
             findViewById(R.id.tabCounter),
@@ -678,6 +695,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         tvDbLabel = findViewById(R.id.tvDbLabel)
         tvPitchHz = findViewById(R.id.tvPitchHz)
         tvPitchNote = findViewById(R.id.tvPitchNote)
+        tvPitchNotePeak = findViewById(R.id.tvPitchNotePeak)
         btnNoiseRecordWav = findViewById(R.id.btnNoiseRecordWav)
         tvNoiseRecStatus = findViewById(R.id.tvNoiseRecStatus)
         btnDbAutoCal = findViewById(R.id.btnDbAutoCal)
@@ -697,6 +715,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         btnSendMorse = findViewById(R.id.btnSendMorse)
         btnMorseModeFlash = findViewById(R.id.btnMorseModeFlash)
         btnMorseModeBeep = findViewById(R.id.btnMorseModeBeep)
+        btnMorseListen = findViewById(R.id.btnMorseListen)
+        btnMorseDecodeClear = findViewById(R.id.btnMorseDecodeClear)
+        tvMorseListenStatus = findViewById(R.id.tvMorseListenStatus)
+        tvMorseDecodedRaw = findViewById(R.id.tvMorseDecodedRaw)
+        tvMorseDecodedText = findViewById(R.id.tvMorseDecodedText)
 
         screwGaugeView = findViewById(R.id.screwGaugeView)
         tvScrewSpec = findViewById(R.id.tvScrewSpec)
@@ -925,6 +948,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             dbSum = 0.0
             dbCount = 0
             dbPeak = 0.0
+            peakPitchHz = 0.0
+            peakPitchNote = "--"
+            tvPitchNotePeak.text = "Đỉnh nốt: --"
             smoothDb = 0.0
             noiseGraphView.clear()
             tvDbAvg.text = "-- dB"
@@ -948,6 +974,28 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             } else {
                 startMorsePattern("SOS", loop = true)
             }
+        }
+        btnMorseListen.setOnClickListener {
+            buzzClick(false)
+            if (isMorseListening) {
+                stopMorseListener()
+            } else {
+                val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                if (granted) {
+                    startMorseListener()
+                } else {
+                    pendingMorseListen = true
+                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+        }
+        btnMorseDecodeClear.setOnClickListener {
+            buzzClick(true)
+            morseCurrentLetter.clear()
+            morseDecodedRaw.clear()
+            morseDecodedText.clear()
+            tvMorseDecodedRaw.text = "Tín hiệu: --"
+            tvMorseDecodedText.text = "Dịch: --"
         }
         btnMorseModeFlash.setOnClickListener {
             buzzClick(true)
@@ -1090,12 +1138,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
 
         // Haptic Studio
-        findViewById<MaterialButton>(R.id.btnHapTick).setOnClickListener { testHaptic(0) }
-        findViewById<MaterialButton>(R.id.btnHapClick).setOnClickListener { testHaptic(1) }
-        findViewById<MaterialButton>(R.id.btnHapDouble).setOnClickListener { testHaptic(2) }
-        findViewById<MaterialButton>(R.id.btnHapHeavy).setOnClickListener { testHaptic(3) }
-        findViewById<MaterialButton>(R.id.btnHapLong).setOnClickListener { testHaptic(4) }
-        findViewById<MaterialButton>(R.id.btnHapPattern).setOnClickListener { testHaptic(5) }
 
         // --- TIMER SUB-TABS ---
         btnSubCube.setOnClickListener { selectTimerSub(0) }
@@ -1298,15 +1340,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (currentTab == 5 && index != 5) stopNoiseMeter()
         if (currentTab == 6 && index != 6) {
             stopBlinkLoop()
+            stopMorseListener()
             setTorch(false)
         }
         if (currentTab == 9 && index != 9) stopTone()
-        if (currentTab == 12 && index != 12) {
+        if (currentTab == 11 && index != 11) {
             cancelF1Sequence()
             stopF1Recording()
             stopF1MediaPlayer()
         }
-        if (currentTab == 13 && index != 13 && !speedBackgroundEnabled) stopSpeedTracking()
+        if (currentTab == 12 && index != 12 && !speedBackgroundEnabled) stopSpeedTracking()
 
         currentTab = index
         panels.forEachIndexed { i, panel ->
@@ -1317,19 +1360,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             0 -> "Cân bằng"
             1 -> "La Bàn & Từ Trường"
             2 -> "Đo Độ Sáng"
-            3 -> "Đồ Thị Rung Chấn"
+            3 -> "Địa chấn"
             4 -> "Áp Suất & Độ Cao"
             5 -> "Đo Độ Ồn (dB)"
-            6 -> "Đèn Pin & Morse"
-            7 -> "Thước Đo Màn Hình"
+            6 -> "Morse & Đèn Pin"
+            7 -> "Thước"
             8 -> "Đo Size Ốc Vít"
             9 -> "Đẩy Nước & Test Loa"
             10 -> "Bảng Chữ LED"
-            11 -> "Test Motor Rung"
-            12 -> "Timer • Phản Xạ • Cờ Vua"
-            13 -> "Tốc Độ GPS"
-            14 -> "Đếm Lượt"
-            15 -> "Random"
+            11 -> "Timer • Phản Xạ • Cờ Vua"
+            12 -> "Tốc Độ GPS"
+            13 -> "Đếm Lượt"
+            14 -> "Random"
             else -> "Thông Tin Máy"
         }
 
@@ -1344,7 +1386,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
 
         registerSensorsForActiveTab()
-        if (index == 16) updateDeviceInfoPanel()
+        if (index == 15) updateDeviceInfoPanel()
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
@@ -1674,8 +1716,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             tvDbAvg.text = String.format(Locale.getDefault(), "%.0f dB", avg)
                             tvDbPeak.text = String.format(Locale.getDefault(), "%.0f dB", dbPeak)
                             if (pitchHz > 0.0) {
+                                val noteLabel = freqToNoteName(pitchHz)
                                 tvPitchHz.text = String.format(Locale.getDefault(), "%.1f Hz", pitchHz)
-                                tvPitchNote.text = "Nốt: ${freqToNoteName(pitchHz)}"
+                                tvPitchNote.text = "Nốt: $noteLabel"
+                                if (pitchHz > peakPitchHz && smoothDb >= 40.0) {
+                                    peakPitchHz = pitchHz
+                                    peakPitchNote = noteLabel.substringBefore(" ")
+                                    tvPitchNotePeak.text = String.format(Locale.getDefault(), "Đỉnh nốt: %s (%.0f Hz)", peakPitchNote, peakPitchHz)
+                                }
                             } else {
                                 tvPitchHz.text = "-- Hz"
                                 tvPitchNote.text = "Nốt: --"
@@ -1939,23 +1987,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         btnSendMorse.text = "Phát mã Morse"
     }
 
-    // --- HAPTIC STUDIO ---
-    private fun testHaptic(mode: Int) {
-        val vib = vibrator ?: return
-        when (mode) {
-            0 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)) else vib.vibrate(VibrationEffect.createOneShot(15L, VibrationEffect.DEFAULT_AMPLITUDE))
-            1 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)) else vib.vibrate(VibrationEffect.createOneShot(30L, VibrationEffect.DEFAULT_AMPLITUDE))
-            2 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_DOUBLE_CLICK)) else vib.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 30, 60, 30), -1))
-            3 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) vib.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)) else vib.vibrate(VibrationEffect.createOneShot(60L, 255))
-            4 -> vib.vibrate(VibrationEffect.createOneShot(350L, VibrationEffect.DEFAULT_AMPLITUDE))
-            5 -> vib.vibrate(
-                VibrationEffect.createWaveform(
-                    longArrayOf(0, 100, 100, 100, 100, 100, 200, 300, 100, 300, 100, 300, 200, 100, 100, 100, 100, 100),
-                    -1
-                )
-            )
-        }
-    }
 
     // --- DEVICE INFO ---
     private fun updateDeviceInfoPanel() {
@@ -2782,6 +2813,143 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val inactive = ContextCompat.getColor(this, R.color.btn_secondary)
         diceCountBtns.forEachIndexed { i, btn ->
             btn.setBackgroundColor(if (i + 1 == diceCount) active else inactive)
+        }
+    }
+
+
+    // --- MORSE AUDIO DECODER (MIC) ---
+    @SuppressLint("MissingPermission")
+    private fun startMorseListener() {
+        if (isMorseListening) return
+        stopNoiseMeter()
+        stopBlinkLoop()
+        val reverseMap = morseMap.entries.associate { (k, v) -> v to k }
+        val sampleRate = 44100
+        val minBuf = AudioRecord.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(2048)
+
+        val recorder = try {
+            AudioRecord(
+                MediaRecorder.AudioSource.MIC,
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                minBuf
+            )
+        } catch (_: Exception) {
+            null
+        }
+        if (recorder == null || recorder.state != AudioRecord.STATE_INITIALIZED) {
+            try { recorder?.release() } catch (_: Exception) {}
+            tvMorseListenStatus.text = "Không khởi tạo được Micro"
+            return
+        }
+
+        isMorseListening = true
+        btnMorseListen.text = "Dừng nghe"
+        btnMorseListen.setBackgroundColor(ContextCompat.getColor(this, R.color.danger))
+        tvMorseListenStatus.text = "Đang nghe tiếng bíp Morse..."
+
+        recorder.startRecording()
+        val chunk = ShortArray(1024) // ~23ms per frame
+
+        morseListenThread = Thread {
+            var noiseFloor = 300.0
+            var isToneOn = false
+            var stateStartMs = SystemClock.elapsedRealtime()
+            var letterCommitted = true
+            var wordSpaceAdded = true
+
+            try {
+                while (isMorseListening) {
+                    val read = recorder.read(chunk, 0, chunk.size)
+                    if (read <= 0) continue
+                    var sumSq = 0.0
+                    for (i in 0 until read) {
+                        val s = chunk[i].toDouble()
+                        sumSq += s * s
+                    }
+                    val rms = sqrt(sumSq / read)
+                    val now = SystemClock.elapsedRealtime()
+                    val threshold = maxOf(800.0, noiseFloor * 2.8)
+                    val detectedOn = rms > threshold
+
+                    if (!isToneOn && !detectedOn) {
+                        noiseFloor = noiseFloor * 0.92 + rms * 0.08
+                    }
+
+                    if (detectedOn && !isToneOn) {
+                        isToneOn = true
+                        stateStartMs = now
+                    } else if (!detectedOn && isToneOn) {
+                        val dur = now - stateStartMs
+                        isToneOn = false
+                        stateStartMs = now
+                        if (dur in 40L..1100L) {
+                            val symbol = if (dur < 240L) '.' else '-'
+                            morseCurrentLetter.append(symbol)
+                            morseDecodedRaw.append(symbol)
+                            letterCommitted = false
+                            wordSpaceAdded = false
+                            val rawStr = morseDecodedRaw.toString()
+                            runOnUiThread {
+                                if (isMorseListening) tvMorseDecodedRaw.text = "Tín hiệu: $rawStr"
+                            }
+                        }
+                    } else if (!detectedOn && !isToneOn) {
+                        val silenceDur = now - stateStartMs
+                        if (!letterCommitted && silenceDur >= 320L) {
+                            val code = morseCurrentLetter.toString()
+                            morseCurrentLetter.clear()
+                            val decodedChar = reverseMap[code] ?: '?'
+                            morseDecodedRaw.append(' ')
+                            morseDecodedText.append(decodedChar)
+                            letterCommitted = true
+                            val rawStr = morseDecodedRaw.toString()
+                            val txtStr = morseDecodedText.toString()
+                            runOnUiThread {
+                                if (isMorseListening) {
+                                    tvMorseDecodedRaw.text = "Tín hiệu: $rawStr"
+                                    tvMorseDecodedText.text = "Dịch: $txtStr"
+                                }
+                            }
+                        } else if (letterCommitted && !wordSpaceAdded && silenceDur >= 950L && morseDecodedText.isNotEmpty()) {
+                            morseDecodedRaw.append("/ ")
+                            morseDecodedText.append(' ')
+                            wordSpaceAdded = true
+                            val txtStr = morseDecodedText.toString()
+                            runOnUiThread {
+                                if (isMorseListening) tvMorseDecodedText.text = "Dịch: $txtStr"
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                try { recorder.stop() } catch (_: Exception) {}
+                try { recorder.release() } catch (_: Exception) {}
+                isMorseListening = false
+                runOnUiThread {
+                    if (::btnMorseListen.isInitialized) {
+                        btnMorseListen.text = "Nghe & Dịch"
+                        btnMorseListen.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
+                        tvMorseListenStatus.text = "Đã dừng nghe"
+                    }
+                }
+            }
+        }.apply { start() }
+    }
+
+    private fun stopMorseListener() {
+        isMorseListening = false
+        try { morseListenThread?.join(250) } catch (_: Exception) {}
+        morseListenThread = null
+        if (::btnMorseListen.isInitialized) {
+            btnMorseListen.text = "Nghe & Dịch"
+            btnMorseListen.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
         }
     }
 
