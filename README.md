@@ -1,6 +1,6 @@
 # Tools v9 (16 Tab • 19 Công Cụ Galaxy / One UI)
 
-Bộ công cụ tiện ích & cảm biến tối ưu cho **Samsung Galaxy** chạy **One UI** (nền đen AMOLED `#000000`, tràn viền Edge-to-Edge, tiết kiệm pin theo tab, rung Haptic sắc nét, giữ nguyên icon cũ).
+Bộ công cụ tiện ích & cảm biến tối ưu cho **Samsung Galaxy** chạy **One UI** (nền đen AMOLED `#000000`, tràn viền Edge-to-Edge, tiết kiệm pin theo tab, rung Haptic sắc nét).
 
 ## 19 công cụ trong app (16 tab)
 1. **Cân bằng (Thước thủy):** Đo góc nghiêng X/Y, rung khi cân `0°`, nhớ mốc hiệu chuẩn.
@@ -32,5 +32,4 @@ Bộ công cụ tiện ích & cảm biến tối ưu cho **Samsung Galaxy** ch�
     - **Chọn số ngẫu nhiên:** Nhập khoảng Min–Max, tùy chọn **không lặp lại số**, lưu lịch sử 15 số gần nhất.
 16. **Thông Tin Máy:** Model, Android API, Hz màn hình, % pin, nhiệt độ pin (°C), danh sách cảm biến.
 
-## Cập nhật lên GitHub
-Giải nén `tools-v9.zip`, ghi đè **thư mục `app/`** và **`README.md`** lên repo GitHub cũ → Commit → vào tab **Actions** tải thẳng **`app-debug.apk`**.
+## Phát triển bởi nk1301 × Gemini
