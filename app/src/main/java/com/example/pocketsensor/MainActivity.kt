@@ -97,6 +97,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var btnProtBase: MaterialButton
     private lateinit var btnProtSensor: MaterialButton
     private lateinit var btnProtReset: MaterialButton
+    private lateinit var tvProtCur: TextView
+    private lateinit var tvProtBaseVal: TextView
+    private lateinit var tvProtDelta: TextView
     private var protSensorEnabled = false
     private var protBaseAngle: Float? = null
     private lateinit var etToneFreq: EditText
@@ -224,6 +227,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     // Morse output mode: 0=flash, 1=beep+vibrate
     private lateinit var btnMorseModeFlash: MaterialButton
     private lateinit var btnMorseModeBeep: MaterialButton
+    private lateinit var btnMorseTabMain: MaterialButton
+    private lateinit var btnMorseTabLib: MaterialButton
+    private lateinit var morseSubMain: LinearLayout
+    private lateinit var morseSubLib: LinearLayout
     private var morseOutputMode = 0
     // Morse audio decoder (Mic)
     private lateinit var btnMorseListen: MaterialButton
@@ -652,6 +659,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         btnProtBase = findViewById(R.id.btnProtBase)
         btnProtSensor = findViewById(R.id.btnProtSensor)
         btnProtReset = findViewById(R.id.btnProtReset)
+        tvProtCur = findViewById(R.id.tvProtCur)
+        tvProtBaseVal = findViewById(R.id.tvProtBaseVal)
+        tvProtDelta = findViewById(R.id.tvProtDelta)
         etToneFreq = findViewById(R.id.etToneFreq)
         btnApplyFreq = findViewById(R.id.btnApplyFreq)
         btnKeepScreenOn = findViewById(R.id.btnKeepScreenOn)
@@ -733,6 +743,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         btnSendMorse = findViewById(R.id.btnSendMorse)
         btnMorseModeFlash = findViewById(R.id.btnMorseModeFlash)
         btnMorseModeBeep = findViewById(R.id.btnMorseModeBeep)
+        btnMorseTabMain = findViewById(R.id.btnMorseTabMain)
+        btnMorseTabLib = findViewById(R.id.btnMorseTabLib)
+        morseSubMain = findViewById(R.id.morseSubMain)
+        morseSubLib = findViewById(R.id.morseSubLib)
         btnMorseListen = findViewById(R.id.btnMorseListen)
         btnMorseDecodeClear = findViewById(R.id.btnMorseDecodeClear)
         tvMorseListenStatus = findViewById(R.id.tvMorseListenStatus)
@@ -899,6 +913,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             buzzClick(false)
             protBaseAngle = protractorView.getCurrentAngle()
             protractorView.setBaseAngle(protBaseAngle)
+            tvProtBaseVal.text = String.format(Locale.getDefault(), "%.1f°", protBaseAngle)
+            tvProtDelta.text = String.format(Locale.getDefault(), "%.1f°", protractorView.getDeltaAngle())
             tvProtHint.text = String.format(Locale.getDefault(), "Đã chốt mốc A: %.1f° • Xoay hoặc kéo kim để xem góc lệch", protBaseAngle)
         }
         btnProtSensor.setOnClickListener {
@@ -908,12 +924,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             tvProtHint.text = if (protSensorEnabled) "Đang đo góc bằng cảm biến nghiêng" else "Kéo kim trên màn hình để đo góc hoặc bật Cảm biến"
             registerSensorsForActiveTab()
         }
+        protractorView.onAngleChanged = { deg ->
+            tvProtCur.text = String.format(Locale.getDefault(), "%.1f°", deg)
+            tvProtDelta.text = String.format(Locale.getDefault(), "%.1f°", protractorView.getDeltaAngle())
+        }
         btnProtReset.setOnClickListener {
             buzzClick(true)
             protBaseAngle = null
             protractorView.setBaseAngle(null)
-            protractorView.setAngleFromSensor(45f)
-            tvProtHint.text = "Kéo kim trên màn hình để đo góc hoặc bật Dùng cảm biến"
+            protractorView.setAngleDirect(0f)
+            tvProtBaseVal.text = "--"
+            tvProtDelta.text = "0.0°"
+            tvProtHint.text = "Kéo kim 360° trên màn hình hoặc bật Cảm biến để đo"
         }
         btnApplyFreq.setOnClickListener {
             buzzClick(true)
@@ -1046,6 +1068,25 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             } else {
                 startMorsePattern("SOS", loop = true)
             }
+        }
+        btnMorseTabMain.setOnClickListener {
+            buzzClick(true)
+            morseSubMain.visibility = View.VISIBLE
+            morseSubLib.visibility = View.GONE
+            btnMorseTabMain.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
+            btnMorseTabMain.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+            btnMorseTabLib.setBackgroundColor(ContextCompat.getColor(this, R.color.btn_secondary))
+            btnMorseTabLib.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+        }
+        btnMorseTabLib.setOnClickListener {
+            buzzClick(true)
+            stopMorseListener()
+            morseSubMain.visibility = View.GONE
+            morseSubLib.visibility = View.VISIBLE
+            btnMorseTabMain.setBackgroundColor(ContextCompat.getColor(this, R.color.btn_secondary))
+            btnMorseTabMain.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            btnMorseTabLib.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
+            btnMorseTabLib.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
         }
         btnMorseListen.setOnClickListener {
             buzzClick(false)
@@ -1482,7 +1523,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             2 -> "Đo Độ Sáng"
             3 -> "Địa chấn"
             4 -> "Áp Suất & Độ Cao"
-            5 -> "Đo Độ Ồn (dB)"
+            5 -> "Âm thanh"
             6 -> "Morse & Đèn Pin"
             7 -> "Thước"
             8 -> "Đo Size Ốc Vít"
@@ -1525,9 +1566,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (currentTab == 0) {
                     handleLevelUpdate(event.values[0], event.values[1], event.values[2])
                 } else if (currentTab == 16 && protSensorEnabled) {
-                    val deg = Math.toDegrees(atan2(event.values[1].toDouble(), event.values[0].toDouble())).toFloat()
-                    val mapped = (90f - deg).coerceIn(0f, 180f)
-                    protractorView.setAngleFromSensor(mapped)
+                    val rawDeg = Math.toDegrees(atan2(event.values[0].toDouble(), event.values[1].toDouble())).toFloat()
+                    protractorView.setAngleFromSensor(rawDeg)
                 } else if (currentTab == 1 && rotationVectorSensor == null && hasMag) {
                     handleCompassFallbackUpdate()
                 } else if (currentTab == 3 && linearAccelSensor == null) {
