@@ -129,7 +129,7 @@ class RulerView @JvmOverloads constructor(
 
         val cmVal = markerY / pxPerMm / 10f
         val inVal = markerY / pxPerInch
-        val text = String.format(Locale.getDefault(), "%.1f cm  •  %.2f in", cmVal, inVal)
+        val text = String.format(Locale.getDefault(), "%.2f cm  •  %.2f in", cmVal, inVal)
         val textY = if (markerY > 60f) markerY - 16f else markerY + 44f
         canvas.drawText(text, w / 2f, textY, markerTextPaint)
     }

@@ -18,6 +18,21 @@
         android:paddingTop="14dp"
         android:paddingBottom="10dp">
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnHomeBack"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:layout_marginEnd="10dp"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:padding="0dp"
+            android:text="←"
+            android:textColor="@color/text_primary"
+            android:textSize="20sp"
+            android:visibility="gone"
+            app:backgroundTint="@color/btn_secondary"
+            app:cornerRadius="12dp" />
+
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -28,7 +43,7 @@
                 android:id="@+id/tvHeaderTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Thước Thủy"
+                android:text="Tools"
                 android:textColor="@color/text_primary"
                 android:textSize="24sp"
                 android:textStyle="bold" />
@@ -38,7 +53,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="Tools • 19 công cụ One UI"
+                android:text="20 công cụ • One UI"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -71,6 +86,681 @@
             android:paddingHorizontal="16dp"
             android:paddingVertical="8dp">
 
+            <!-- HOME GRID LAUNCHER -->
+            <LinearLayout
+                android:id="@+id/panelHome"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="18dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:text="ĐO &amp; ĐỊNH VỊ"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <LinearLayout
+                        android:id="@+id/cardRuler"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#10B981" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Thước"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="0.00 cm / inch"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                    <View android:layout_width="10dp" android:layout_height="1dp" />
+                    <LinearLayout
+                        android:id="@+id/cardProtractor"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#06B6D4" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Thước đo độ"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Góc 0°–180°"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                    <LinearLayout
+                        android:id="@+id/cardLevel"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#10B981" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Cân bằng"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Góc nghiêng X/Y"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                    <View android:layout_width="10dp" android:layout_height="1dp" />
+                    <LinearLayout
+                        android:id="@+id/cardScrew"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#F59E0B" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Ốc vít"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Size M2–M12"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                    <LinearLayout
+                        android:id="@+id/cardCompass"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#06B6D4" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="La bàn"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Hướng &amp; từ trường"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                    <View android:layout_width="10dp" android:layout_height="1dp" />
+                    <LinearLayout
+                        android:id="@+id/cardSpeed"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#10B981" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Tốc độ"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="GPS offline"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="8dp"
+                    android:text="CẢM BIẾN"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <LinearLayout
+                        android:id="@+id/cardNoise"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#10B981" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Độ ồn"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="dB • Hz • Đỉnh nốt • WAV"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                    <View android:layout_width="10dp" android:layout_height="1dp" />
+                    <LinearLayout
+                        android:id="@+id/cardLight"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#F59E0B" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Ánh sáng"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Cường độ Lux"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                    <LinearLayout
+                        android:id="@+id/cardVibration"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#EF4444" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Địa chấn"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Đồ thị rung động"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                    <View android:layout_width="10dp" android:layout_height="1dp" />
+                    <LinearLayout
+                        android:id="@+id/cardBarometer"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#06B6D4" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Áp suất"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="hPa &amp; độ cao"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="8dp"
+                    android:text="ÂM &amp; ĐÈN"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/cardTorch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="16dp">
+
+                    <View
+                        android:layout_width="36dp"
+                        android:layout_height="4dp"
+                        android:background="#F59E0B" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="Morse &amp; Đèn pin"
+                        android:textColor="@color/text_primary"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="Phát đèn/tiếng+rung • Nghe &amp; dịch • Thư viện • SOS"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                    <LinearLayout
+                        android:id="@+id/cardSpeaker"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#06B6D4" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Loa"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Đẩy nước • Trái/Phải"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                    <View android:layout_width="10dp" android:layout_height="1dp" />
+                    <LinearLayout
+                        android:id="@+id/cardLed"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#10B981" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="LED"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Chữ neon cuộn ngang"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="8dp"
+                    android:text="TIỆN ÍCH"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <LinearLayout
+                        android:id="@+id/cardTimer"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#EF4444" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Timer"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Bấm giờ • Phản xạ • Cờ vua"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                    <View android:layout_width="10dp" android:layout_height="1dp" />
+                    <LinearLayout
+                        android:id="@+id/cardRandom"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#F59E0B" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Random"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Xu • Xúc xắc • Chọn số"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                    <LinearLayout
+                        android:id="@+id/cardCounter"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#10B981" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Đếm lượt"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Lưu tự động"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                    <View android:layout_width="10dp" android:layout_height="1dp" />
+                    <LinearLayout
+                        android:id="@+id/cardDevice"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_card"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="16dp">
+
+                        <View
+                            android:layout_width="28dp"
+                            android:layout_height="4dp"
+                            android:background="#64748B" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:text="Thông tin máy"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="3dp"
+                            android:text="Pin • Hz • Cảm biến"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
             <!-- TAB 0: THƯỚC THỦY -->
             <LinearLayout
                 android:id="@+id/panelLevel"
@@ -78,7 +768,7 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:visibility="visible">
+                android:visibility="gone">
 
                 <com.example.pocketsensor.BubbleLevelView
                     android:id="@+id/bubbleLevelView"
@@ -890,7 +1580,7 @@
                         android:layout_height="48dp"
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
-                        android:text="Bắt đầu đo dB"
+                        android:text="Bắt đầu đo"
                         android:textAllCaps="false"
                         android:textColor="@color/text_primary"
                         app:backgroundTint="@color/accent"
@@ -989,12 +1679,13 @@
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnMorseModeFlash"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
+                            android:layout_height="42dp"
                             android:layout_marginEnd="4dp"
                             android:layout_weight="1"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
                             android:maxLines="1"
+                            android:paddingHorizontal="4dp"
                             android:text="Nhấp nháy đèn"
                             android:textAllCaps="false"
                             android:textSize="12sp"
@@ -1004,13 +1695,14 @@
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnMorseModeBeep"
                             android:layout_width="0dp"
-                            android:layout_height="40dp"
+                            android:layout_height="42dp"
                             android:layout_marginStart="4dp"
                             android:layout_weight="1"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
                             android:maxLines="1"
-                            android:text="Kêu tiếng + Rung"
+                            android:paddingHorizontal="4dp"
+                            android:text="Tiếng + Rung"
                             android:textAllCaps="false"
                             android:textSize="12sp"
                             app:backgroundTint="@color/btn_secondary"
@@ -1111,14 +1803,16 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Card 3: Đèn pin & SOS gọn nhẹ -->
+                <!-- Card 3: Đèn pin & SOS (căn thẳng đều 2 cột) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:background="@drawable/bg_card"
+                    android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:padding="12dp">
+                    android:padding="12dp"
+                    android:weightSum="2">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTorchToggle"
@@ -1126,9 +1820,11 @@
                         android:layout_height="48dp"
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
+                        android:gravity="center"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:maxLines="1"
+                        android:paddingHorizontal="6dp"
                         android:text="Bật đèn pin"
                         android:textAllCaps="false"
                         android:textColor="@color/text_primary"
@@ -1142,15 +1838,45 @@
                         android:layout_height="48dp"
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
+                        android:gravity="center"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:maxLines="1"
+                        android:paddingHorizontal="6dp"
                         android:text="Chớp SOS"
                         android:textAllCaps="false"
                         android:textColor="@color/text_primary"
                         android:textSize="13sp"
                         app:backgroundTint="@color/danger"
                         app:cornerRadius="12dp" />
+                </LinearLayout>
+
+                <!-- Card 4: Thư viện mã Morse -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Thư viện mã Morse (A–Z, 0–9)"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:fontFamily="monospace"
+                        android:lineSpacingExtra="4dp"
+                        android:text="A .-     B -...   C -.-.   D -..\nE .      F ..-.   G --.    H ....\nI ..     J .---   K -.-    L .-..\nM --     N -.     O ---    P .--.\nQ --.-   R .-.    S ...    T -\nU ..-    V ...-   W .--    X -..-\nY -.--   Z --..\n\n0 -----  1 .----  2 ..---  3 ...--\n4 ....-  5 .....  6 -....  7 --...\n8 ---..  9 ----."
+                        android:textColor="@color/accent_cyan"
+                        android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -1421,6 +2147,44 @@
                         android:progress="340"
                         android:progressTint="@color/accent"
                         android:thumbTint="@color/accent" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <EditText
+                            android:id="@+id/etToneFreq"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_marginEnd="8dp"
+                            android:layout_weight="1"
+                            android:background="#0F172A"
+                            android:hint="Nhập tần số (100 - 4000 Hz)"
+                            android:inputType="number"
+                            android:maxLines="1"
+                            android:paddingHorizontal="12dp"
+                            android:text="440"
+                            android:textColor="@color/text_primary"
+                            android:textColorHint="@color/text_secondary"
+                            android:textSize="14sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnApplyFreq"
+                            android:layout_width="wrap_content"
+                            android:layout_height="44dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:paddingHorizontal="16dp"
+                            android:text="Áp dụng"
+                            android:textAllCaps="false"
+                            android:textColor="@color/text_primary"
+                            android:textSize="13sp"
+                            app:backgroundTint="@color/btn_secondary"
+                            app:cornerRadius="10dp" />
+                    </LinearLayout>
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -2026,35 +2790,35 @@
                                 android:layout_width="40dp"
                                 android:layout_height="40dp"
                                 android:layout_marginHorizontal="6dp"
-                                android:background="#1F2937" />
+                                android:background="@drawable/bg_f1_light_off" />
 
                             <View
                                 android:id="@+id/f1Light2"
                                 android:layout_width="40dp"
                                 android:layout_height="40dp"
                                 android:layout_marginHorizontal="6dp"
-                                android:background="#1F2937" />
+                                android:background="@drawable/bg_f1_light_off" />
 
                             <View
                                 android:id="@+id/f1Light3"
                                 android:layout_width="40dp"
                                 android:layout_height="40dp"
                                 android:layout_marginHorizontal="6dp"
-                                android:background="#1F2937" />
+                                android:background="@drawable/bg_f1_light_off" />
 
                             <View
                                 android:id="@+id/f1Light4"
                                 android:layout_width="40dp"
                                 android:layout_height="40dp"
                                 android:layout_marginHorizontal="6dp"
-                                android:background="#1F2937" />
+                                android:background="@drawable/bg_f1_light_off" />
 
                             <View
                                 android:id="@+id/f1Light5"
                                 android:layout_width="40dp"
                                 android:layout_height="40dp"
                                 android:layout_marginHorizontal="6dp"
-                                android:background="#1F2937" />
+                                android:background="@drawable/bg_f1_light_off" />
                         </LinearLayout>
 
                         <TextView
@@ -2948,6 +3712,31 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginBottom="4dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:text="Giới hạn nhỏ nhất (Min)"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:text="Giới hạn lớn nhất (Max)"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
                         android:orientation="horizontal">
 
                         <EditText
@@ -3043,6 +3832,94 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- TOOL 20: THƯỚC ĐO ĐỘ (0° - 180°) -->
+            <LinearLayout
+                android:id="@+id/panelProtractor"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <TextView
+                        android:id="@+id/tvProtHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:text="Kéo kim trên màn hình để đo góc hoặc bật Dùng cảm biến"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
+
+                    <com.example.pocketsensor.ProtractorView
+                        android:id="@+id/protractorView"
+                        android:layout_width="match_parent"
+                        android:layout_height="310dp"
+                        android:layout_marginTop="8dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal"
+                        android:weightSum="3">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnProtBase"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_marginEnd="4dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="4dp"
+                            android:text="Chốt mốc A"
+                            android:textAllCaps="false"
+                            android:textSize="12sp"
+                            app:backgroundTint="@color/btn_secondary"
+                            app:cornerRadius="10dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnProtSensor"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_marginHorizontal="3dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="4dp"
+                            android:text="Cảm biến"
+                            android:textAllCaps="false"
+                            android:textSize="12sp"
+                            app:backgroundTint="@color/btn_secondary"
+                            app:cornerRadius="10dp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnProtReset"
+                            android:layout_width="0dp"
+                            android:layout_height="44dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:paddingHorizontal="4dp"
+                            android:text="Đặt lại"
+                            android:textAllCaps="false"
+                            android:textSize="12sp"
+                            app:backgroundTint="@color/btn_secondary"
+                            app:cornerRadius="10dp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
             <!-- TAB 11: THÔNG TIN MÁY -->
             <LinearLayout
                 android:id="@+id/panelDevice"
@@ -3110,244 +3987,6 @@
     </ScrollView>
 
     <!-- Scrollable Bottom Tab Bar (12 tabs) -->
-    <HorizontalScrollView
-        android:id="@+id/bottomTabBar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/tab_bg"
-        android:scrollbars="none">
 
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:paddingHorizontal="6dp"
-            android:paddingVertical="6dp">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabLevel"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Cân bằng"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/accent"
-                app:cornerRadius="12dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabCompass"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="La bàn"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/btn_secondary"
-                app:cornerRadius="12dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabLight"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Ánh sáng"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/btn_secondary"
-                app:cornerRadius="12dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabVibration"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Địa chấn"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/btn_secondary"
-                app:cornerRadius="12dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabBarometer"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Áp suất"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/btn_secondary"
-                app:cornerRadius="12dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabNoise"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Độ ồn"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/btn_secondary"
-                app:cornerRadius="12dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabTorch"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Morse"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/btn_secondary"
-                app:cornerRadius="12dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabRuler"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Thước"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/btn_secondary"
-                app:cornerRadius="12dp" />
-
-                        <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabScrew"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Ốc vít"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/btn_secondary"
-                app:cornerRadius="12dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabSpeaker"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Loa"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/btn_secondary"
-                app:cornerRadius="12dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabLed"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="LED"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/btn_secondary"
-                app:cornerRadius="12dp" />
-
-                        <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabTimer"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Timer"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/btn_secondary"
-                app:cornerRadius="12dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabSpeed"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Tốc độ"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/btn_secondary"
-                app:cornerRadius="12dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabCounter"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Đếm lượt"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/btn_secondary"
-                app:cornerRadius="12dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabRandom"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Random"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/btn_secondary"
-                app:cornerRadius="12dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tabDevice"
-                android:layout_width="wrap_content"
-                android:layout_height="46dp"
-                android:layout_margin="3dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="Máy"
-                android:textAllCaps="false"
-                android:textSize="12sp"
-                app:backgroundTint="@color/btn_secondary"
-                app:cornerRadius="12dp" />
-        </LinearLayout>
-    </HorizontalScrollView>
 
 </LinearLayout>

@@ -50,6 +50,7 @@ import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -88,7 +89,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var tvHeaderTitle: TextView
     private lateinit var btnKeepScreenOn: MaterialButton
     private lateinit var panels: List<LinearLayout>
-    private lateinit var tabButtons: List<MaterialButton>
+    private lateinit var panelHome: LinearLayout
+    private lateinit var btnHomeBack: MaterialButton
+    private lateinit var tvHeaderSubtitle: TextView
+    private lateinit var protractorView: ProtractorView
+    private lateinit var tvProtHint: TextView
+    private lateinit var btnProtBase: MaterialButton
+    private lateinit var btnProtSensor: MaterialButton
+    private lateinit var btnProtReset: MaterialButton
+    private var protSensorEnabled = false
+    private var protBaseAngle: Float? = null
+    private lateinit var etToneFreq: EditText
+    private lateinit var btnApplyFreq: MaterialButton
+    private lateinit var ledColorBtns: List<Pair<MaterialButton, Int>>
 
     // Level
     private lateinit var bubbleLevelView: BubbleLevelView
@@ -415,7 +428,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var selectedLedColor = Color.parseColor("#10B981")
 
     private var keepScreenOn = false
-    private var currentTab = 0
+    private var currentTab = -1
 
     private val micPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -522,7 +535,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         bindViews()
         setupTabsAndButtons()
         setupBarometerAvailability()
-        selectTab(0)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (currentTab != -1) {
+                    showHome()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
+        showHome()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(speedStopReceiver, IntentFilter(SpeedTrackingService.ACTION_BROADCAST_STOP), Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -543,7 +566,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun applyOneUiEdgeToEdgeInsets() {
         val header = findViewById<View>(R.id.headerContainer)
-        val bottomBar = findViewById<View>(R.id.bottomTabBar)
+        val bottomBar = findViewById<View>(R.id.rootContainer)
         val density = resources.displayMetrics.density
         val baseTop = (14 * density).toInt()
         val baseBottom = (6 * density).toInt()
@@ -590,6 +613,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             0 -> accelSensor?.let {
                 sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
             }
+            16 -> if (protSensorEnabled) accelSensor?.let {
+                sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
+            }
             1 -> {
                 isCompassInitialized = false
                 lastShownCompassDeg = -1
@@ -617,7 +643,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun bindViews() {
+        panelHome = findViewById(R.id.panelHome)
+        btnHomeBack = findViewById(R.id.btnHomeBack)
         tvHeaderTitle = findViewById(R.id.tvHeaderTitle)
+        tvHeaderSubtitle = findViewById(R.id.tvHeaderSubtitle)
+        protractorView = findViewById(R.id.protractorView)
+        tvProtHint = findViewById(R.id.tvProtHint)
+        btnProtBase = findViewById(R.id.btnProtBase)
+        btnProtSensor = findViewById(R.id.btnProtSensor)
+        btnProtReset = findViewById(R.id.btnProtReset)
+        etToneFreq = findViewById(R.id.etToneFreq)
+        btnApplyFreq = findViewById(R.id.btnApplyFreq)
         btnKeepScreenOn = findViewById(R.id.btnKeepScreenOn)
 
         panels = listOf(
@@ -636,26 +672,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             findViewById(R.id.panelSpeed),
             findViewById(R.id.panelCounter),
             findViewById(R.id.panelRandom),
-            findViewById(R.id.panelDevice)
-        )
-
-        tabButtons = listOf(
-            findViewById(R.id.tabLevel),
-            findViewById(R.id.tabCompass),
-            findViewById(R.id.tabLight),
-            findViewById(R.id.tabVibration),
-            findViewById(R.id.tabBarometer),
-            findViewById(R.id.tabNoise),
-            findViewById(R.id.tabTorch),
-            findViewById(R.id.tabRuler),
-            findViewById(R.id.tabScrew),
-            findViewById(R.id.tabSpeaker),
-            findViewById(R.id.tabLed),
-            findViewById(R.id.tabTimer),
-            findViewById(R.id.tabSpeed),
-            findViewById(R.id.tabCounter),
-            findViewById(R.id.tabRandom),
-            findViewById(R.id.tabDevice)
+            findViewById(R.id.panelDevice),
+            findViewById(R.id.panelProtractor)
         )
 
         bubbleLevelView = findViewById(R.id.bubbleLevelView)
@@ -848,11 +866,65 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun setupTabsAndButtons() {
-        tabButtons.forEachIndexed { index, button ->
-            button.setOnClickListener {
+        btnHomeBack.setOnClickListener {
+            buzzClick(light = true)
+            showHome()
+        }
+        val homeCardMap = listOf(
+            R.id.cardLevel to 0,
+            R.id.cardCompass to 1,
+            R.id.cardLight to 2,
+            R.id.cardVibration to 3,
+            R.id.cardBarometer to 4,
+            R.id.cardNoise to 5,
+            R.id.cardTorch to 6,
+            R.id.cardRuler to 7,
+            R.id.cardScrew to 8,
+            R.id.cardSpeaker to 9,
+            R.id.cardLed to 10,
+            R.id.cardTimer to 11,
+            R.id.cardSpeed to 12,
+            R.id.cardCounter to 13,
+            R.id.cardRandom to 14,
+            R.id.cardDevice to 15,
+            R.id.cardProtractor to 16
+        )
+        homeCardMap.forEach { (cardId, tabIdx) ->
+            findViewById<View>(cardId).setOnClickListener {
                 buzzClick(light = true)
-                selectTab(index)
+                selectTab(tabIdx)
             }
+        }
+        btnProtBase.setOnClickListener {
+            buzzClick(false)
+            protBaseAngle = protractorView.getCurrentAngle()
+            protractorView.setBaseAngle(protBaseAngle)
+            tvProtHint.text = String.format(Locale.getDefault(), "Đã chốt mốc A: %.1f° • Xoay hoặc kéo kim để xem góc lệch", protBaseAngle)
+        }
+        btnProtSensor.setOnClickListener {
+            buzzClick(true)
+            protSensorEnabled = !protSensorEnabled
+            btnProtSensor.setBackgroundColor(ContextCompat.getColor(this, if (protSensorEnabled) R.color.accent else R.color.btn_secondary))
+            tvProtHint.text = if (protSensorEnabled) "Đang đo góc bằng cảm biến nghiêng" else "Kéo kim trên màn hình để đo góc hoặc bật Cảm biến"
+            registerSensorsForActiveTab()
+        }
+        btnProtReset.setOnClickListener {
+            buzzClick(true)
+            protBaseAngle = null
+            protractorView.setBaseAngle(null)
+            protractorView.setAngleFromSensor(45f)
+            tvProtHint.text = "Kéo kim trên màn hình để đo góc hoặc bật Dùng cảm biến"
+        }
+        btnApplyFreq.setOnClickListener {
+            buzzClick(true)
+            val hz = etToneFreq.text.toString().toIntOrNull()
+            if (hz == null || hz !in 100..4000) {
+                Toast.makeText(this, "Nhập tần số từ 100 đến 4000 Hz", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            seekToneFreq.progress = hz - 100
+            currentToneFreq = hz.toDouble()
+            tvToneFreq.text = "$hz Hz"
         }
 
         setupV5Tools()
@@ -1106,12 +1178,22 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
         }
 
-        // LED Scroller
-        findViewById<MaterialButton>(R.id.btnLedGreen).setOnClickListener { selectedLedColor = Color.parseColor("#10B981"); buzzClick(true) }
-        findViewById<MaterialButton>(R.id.btnLedRed).setOnClickListener { selectedLedColor = Color.parseColor("#EF4444"); buzzClick(true) }
-        findViewById<MaterialButton>(R.id.btnLedYellow).setOnClickListener { selectedLedColor = Color.parseColor("#F59E0B"); buzzClick(true) }
-        findViewById<MaterialButton>(R.id.btnLedCyan).setOnClickListener { selectedLedColor = Color.parseColor("#06B6D4"); buzzClick(true) }
-        findViewById<MaterialButton>(R.id.btnLedWhite).setOnClickListener { selectedLedColor = Color.WHITE; buzzClick(true) }
+        // LED Scroller (with active white border indicator)
+        ledColorBtns = listOf(
+            findViewById<MaterialButton>(R.id.btnLedGreen) to Color.parseColor("#10B981"),
+            findViewById<MaterialButton>(R.id.btnLedRed) to Color.parseColor("#EF4444"),
+            findViewById<MaterialButton>(R.id.btnLedYellow) to Color.parseColor("#F59E0B"),
+            findViewById<MaterialButton>(R.id.btnLedCyan) to Color.parseColor("#06B6D4"),
+            findViewById<MaterialButton>(R.id.btnLedWhite) to Color.WHITE
+        )
+        ledColorBtns.forEach { (btn, color) ->
+            btn.setOnClickListener {
+                selectedLedColor = color
+                updateLedColorBorders(color)
+                buzzClick(true)
+            }
+        }
+        updateLedColorBorders(selectedLedColor)
 
         seekLedSpeed.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -1336,6 +1418,44 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         audioTrack?.setStereoVolume(left, right)
     }
 
+    private fun updateLedColorBorders(activeColor: Int) {
+        val strokePx = (3f * resources.displayMetrics.density).toInt()
+        ledColorBtns.forEach { (btn, color) ->
+            if (color == activeColor) {
+                btn.strokeWidth = strokePx
+                btn.strokeColor = android.content.res.ColorStateList.valueOf(
+                    if (color == Color.WHITE) Color.parseColor("#10B981") else Color.WHITE
+                )
+            } else {
+                btn.strokeWidth = 0
+            }
+        }
+    }
+
+    private fun showHome() {
+        if (currentTab == 5) stopNoiseMeter()
+        if (currentTab == 6) {
+            stopBlinkLoop()
+            stopMorseListener()
+            setTorch(false)
+        }
+        if (currentTab == 9) stopTone()
+        if (currentTab == 11) {
+            cancelF1Sequence()
+            stopF1Recording()
+            stopF1MediaPlayer()
+        }
+        if (currentTab == 12 && !speedBackgroundEnabled) stopSpeedTracking()
+
+        currentTab = -1
+        sensorManager.unregisterListener(this)
+        panels.forEach { it.visibility = View.GONE }
+        panelHome.visibility = View.VISIBLE
+        btnHomeBack.visibility = View.GONE
+        tvHeaderTitle.text = "Tools"
+        tvHeaderSubtitle.visibility = View.VISIBLE
+    }
+
     private fun selectTab(index: Int) {
         if (currentTab == 5 && index != 5) stopNoiseMeter()
         if (currentTab == 6 && index != 6) {
@@ -1372,18 +1492,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             12 -> "Tốc Độ GPS"
             13 -> "Đếm Lượt"
             14 -> "Random"
-            else -> "Thông Tin Máy"
+            15 -> "Thông Tin Máy"
+            else -> "Thước đo độ"
         }
 
-        val activeBg = ContextCompat.getColor(this, R.color.accent)
-        val inactiveBg = ContextCompat.getColor(this, R.color.btn_secondary)
-        val activeText = ContextCompat.getColor(this, R.color.text_primary)
-        val inactiveText = ContextCompat.getColor(this, R.color.text_secondary)
-
-        tabButtons.forEachIndexed { i, btn ->
-            btn.setBackgroundColor(if (i == index) activeBg else inactiveBg)
-            btn.setTextColor(if (i == index) activeText else inactiveText)
-        }
+        panelHome.visibility = View.GONE
+        btnHomeBack.visibility = View.VISIBLE
+        tvHeaderSubtitle.visibility = View.GONE
 
         registerSensorsForActiveTab()
         if (index == 15) updateDeviceInfoPanel()
@@ -1409,6 +1524,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 hasAccel = true
                 if (currentTab == 0) {
                     handleLevelUpdate(event.values[0], event.values[1], event.values[2])
+                } else if (currentTab == 16 && protSensorEnabled) {
+                    val deg = Math.toDegrees(atan2(event.values[1].toDouble(), event.values[0].toDouble())).toFloat()
+                    val mapped = (90f - deg).coerceIn(0f, 180f)
+                    protractorView.setAngleFromSensor(mapped)
                 } else if (currentTab == 1 && rotationVectorSensor == null && hasMag) {
                     handleCompassFallbackUpdate()
                 } else if (currentTab == 3 && linearAccelSensor == null) {
@@ -1747,10 +1866,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun updateDbMeasureButtonUi() {
         if (!::btnToggleMic.isInitialized) return
         if (isMeasuringDb) {
-            btnToggleMic.text = "Dừng đo dB"
+            btnToggleMic.text = "Dừng đo"
             btnToggleMic.setBackgroundColor(ContextCompat.getColor(this, R.color.danger))
         } else {
-            btnToggleMic.text = "Bắt đầu đo dB"
+            btnToggleMic.text = "Bắt đầu đo"
             btnToggleMic.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
         }
     }
@@ -2275,10 +2394,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun setF1Lights(litCount: Int) {
-        val red = Color.parseColor("#EF4444")
-        val off = Color.parseColor("#1F2937")
         f1Lights.forEachIndexed { i, v ->
-            v.setBackgroundColor(if (i < litCount) red else off)
+            v.setBackgroundResource(if (i < litCount) R.drawable.bg_f1_light_on else R.drawable.bg_f1_light_off)
         }
     }
 
@@ -2854,7 +2971,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         tvMorseListenStatus.text = "Đang nghe tiếng bíp Morse..."
 
         recorder.startRecording()
-        val chunk = ShortArray(1024) // ~23ms per frame
+        val chunk = ShortArray(512) // ~11.6ms per frame for fast Morse
 
         morseListenThread = Thread {
             var noiseFloor = 300.0
@@ -2888,8 +3005,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         val dur = now - stateStartMs
                         isToneOn = false
                         stateStartMs = now
-                        if (dur in 40L..1100L) {
-                            val symbol = if (dur < 240L) '.' else '-'
+                        if (dur in 25L..900L) {
+                            val symbol = if (dur < 155L) '.' else '-'
                             morseCurrentLetter.append(symbol)
                             morseDecodedRaw.append(symbol)
                             letterCommitted = false
@@ -2901,7 +3018,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         }
                     } else if (!detectedOn && !isToneOn) {
                         val silenceDur = now - stateStartMs
-                        if (!letterCommitted && silenceDur >= 320L) {
+                        if (!letterCommitted && silenceDur >= 170L) {
                             val code = morseCurrentLetter.toString()
                             morseCurrentLetter.clear()
                             val decodedChar = reverseMap[code] ?: '?'
@@ -2916,7 +3033,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                                     tvMorseDecodedText.text = "Dịch: $txtStr"
                                 }
                             }
-                        } else if (letterCommitted && !wordSpaceAdded && silenceDur >= 950L && morseDecodedText.isNotEmpty()) {
+                        } else if (letterCommitted && !wordSpaceAdded && silenceDur >= 520L && morseDecodedText.isNotEmpty()) {
                             morseDecodedRaw.append("/ ")
                             morseDecodedText.append(' ')
                             wordSpaceAdded = true
