@@ -246,7 +246,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var wavOutStream: FileOutputStream? = null
     private var wavTempFile: File? = null
     private var wavBytesWritten = 0L
+    private lateinit var btnDbAutoCal: MaterialButton
     private var pendingStartNoiseWav = false
+    private var pendingDbAutoCal = false
+    @Volatile private var isMeasuringDb = false
+    @Volatile private var isAutoCalibratingDb = false
+    private val autoCalSamples = mutableListOf<Double>()
 
     // Speedometer (GPS)
     private lateinit var tvSpeedValue: TextView
@@ -403,12 +408,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (pendingF1MicRecord) {
                     pendingF1MicRecord = false
                     startF1Recording()
-                } else {
+                } else if (pendingStartNoiseWav) {
+                    pendingStartNoiseWav = false
+                    startNoiseWavRecording()
                     startNoiseMeter()
-                    if (pendingStartNoiseWav) {
-                        pendingStartNoiseWav = false
-                        startNoiseWavRecording()
-                    }
+                } else if (pendingDbAutoCal) {
+                    pendingDbAutoCal = false
+                    startDbAutoCalibration()
+                } else {
+                    isMeasuringDb = true
+                    updateDbMeasureButtonUi()
+                    startNoiseMeter()
                 }
             } else {
                 pendingF1MicRecord = false
@@ -670,6 +680,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         tvPitchNote = findViewById(R.id.tvPitchNote)
         btnNoiseRecordWav = findViewById(R.id.btnNoiseRecordWav)
         tvNoiseRecStatus = findViewById(R.id.tvNoiseRecStatus)
+        btnDbAutoCal = findViewById(R.id.btnDbAutoCal)
         tvDbAvg = findViewById(R.id.tvDbAvg)
         tvDbPeak = findViewById(R.id.tvDbPeak)
         tvDbCalOffset = findViewById(R.id.tvDbCalOffset)
@@ -895,7 +906,20 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         })
         btnToggleMic.setOnClickListener {
             buzzClick(light = true)
-            if (isRecordingNoise) stopNoiseMeter() else ensureMicPermissionAndStart()
+            if (isMeasuringDb) {
+                isMeasuringDb = false
+                updateDbMeasureButtonUi()
+                stopMicIfIdle()
+            } else {
+                val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                if (granted) {
+                    isMeasuringDb = true
+                    updateDbMeasureButtonUi()
+                    startNoiseMeter()
+                } else {
+                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
         }
         findViewById<MaterialButton>(R.id.btnResetDb).setOnClickListener {
             dbSum = 0.0
@@ -1290,7 +1314,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
 
         tvHeaderTitle.text = when (index) {
-            0 -> "Thước Thủy"
+            0 -> "Cân bằng"
             1 -> "La Bàn & Từ Trường"
             2 -> "Đo Độ Sáng"
             3 -> "Đồ Thị Rung Chấn"
@@ -1588,8 +1612,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         audioRecord = recorder
         isRecordingNoise = true
-        btnToggleMic.text = "Dừng đo"
-        btnToggleMic.setBackgroundColor(ContextCompat.getColor(this, R.color.danger))
+        updateDbMeasureButtonUi()
 
         recorder.startRecording()
         val buffer = ShortArray(minBuf / 2)
@@ -1607,48 +1630,101 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         sumSq += s * s
                     }
                     val rms = sqrt(sumSq / read).coerceAtLeast(1.0)
-                    // Hiệu chuẩn nền +108 dB (sát thực tế hơn trên micro Galaxy) + offset người dùng chỉnh
-                    val rawDb = (20.0 * log10(rms / 32768.0) + 108.0 + dbCalOffset).coerceIn(20.0, 115.0)
-                    smoothDb = if (smoothDb == 0.0) rawDb else smoothDb + 0.22 * (rawDb - smoothDb)
-
-                    dbSum += smoothDb
-                    dbCount++
-                    if (smoothDb > dbPeak) dbPeak = smoothDb
-                    val avg = dbSum / dbCount
-                    val pitchHz = if (rms > 250.0) detectPitchHz(buffer, read, sampleRate) else -1.0
-
-                    runOnUiThread {
-                        if (!isRecordingNoise) return@runOnUiThread
-                        val dbInt = smoothDb.toInt()
-                        tvDbValue.text = "$dbInt"
-                        progressDb.progress = dbInt.coerceIn(0, 110)
-                        noiseGraphView.addSample(smoothDb.toFloat())
-                        tvDbAvg.text = String.format(Locale.getDefault(), "%.0f dB", avg)
-                        tvDbPeak.text = String.format(Locale.getDefault(), "%.0f dB", dbPeak)
-                        if (pitchHz > 0.0) {
-                            tvPitchHz.text = String.format(Locale.getDefault(), "%.1f Hz", pitchHz)
-                            tvPitchNote.text = "Nốt: ${freqToNoteName(pitchHz)}"
-                        } else {
-                            tvPitchHz.text = "-- Hz"
-                            tvPitchNote.text = "Nốt: --"
+                    val baseRawDb = (20.0 * log10(rms / 32768.0) + 108.0).coerceIn(10.0, 120.0)
+                    if (isAutoCalibratingDb) {
+                        synchronized(autoCalSamples) {
+                            autoCalSamples.add(baseRawDb)
+                            if (autoCalSamples.size >= 22) {
+                                val avgBase = autoCalSamples.average()
+                                autoCalSamples.clear()
+                                isAutoCalibratingDb = false
+                                val targetAmbient = 35.0
+                                val newOffset = (targetAmbient - avgBase).roundToInt().coerceIn(-15, 15)
+                                dbCalOffset = newOffset
+                                prefs.edit().putInt("db_cal_offset", dbCalOffset).apply()
+                                runOnUiThread {
+                                    seekDbCalibration.progress = dbCalOffset + 15
+                                    tvDbCalOffset.text = (if (dbCalOffset > 0) "+" else "") + "$dbCalOffset dB"
+                                    btnDbAutoCal.text = "Tự hiệu chỉnh dB (theo độ ồn nền)"
+                                    btnDbAutoCal.isEnabled = true
+                                    val msg = "Đã tự hiệu chỉnh: ${if (dbCalOffset > 0) "+" else ""}$dbCalOffset dB"
+                                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                                    stopMicIfIdle()
+                                }
+                            }
                         }
+                    }
 
-                        val (label, colorRes) = when {
-                            dbInt < 40 -> "Yên tĩnh (phòng ngủ / thư viện)" to R.color.accent
-                            dbInt < 60 -> "Vừa phải (văn phòng / nói chuyện)" to R.color.accent_cyan
-                            dbInt < 75 -> "Hơi ồn (quán cà phê / quạt lớn)" to R.color.warn
-                            else -> "Ồn lớn (giao thông / loa mạnh)" to R.color.danger
+                    if (isMeasuringDb) {
+                        val rawDb = (baseRawDb + dbCalOffset).coerceIn(20.0, 115.0)
+                        smoothDb = if (smoothDb == 0.0) rawDb else smoothDb + 0.22 * (rawDb - smoothDb)
+
+                        dbSum += smoothDb
+                        dbCount++
+                        if (smoothDb > dbPeak) dbPeak = smoothDb
+                        val avg = dbSum / dbCount
+                        val pitchHz = if (rms > 250.0) detectPitchHz(buffer, read, sampleRate) else -1.0
+
+                        runOnUiThread {
+                            if (!isRecordingNoise || !isMeasuringDb) return@runOnUiThread
+                            val dbInt = smoothDb.toInt()
+                            tvDbValue.text = "$dbInt"
+                            progressDb.progress = dbInt.coerceIn(0, 110)
+                            noiseGraphView.addSample(smoothDb.toFloat())
+                            tvDbAvg.text = String.format(Locale.getDefault(), "%.0f dB", avg)
+                            tvDbPeak.text = String.format(Locale.getDefault(), "%.0f dB", dbPeak)
+                            if (pitchHz > 0.0) {
+                                tvPitchHz.text = String.format(Locale.getDefault(), "%.1f Hz", pitchHz)
+                                tvPitchNote.text = "Nốt: ${freqToNoteName(pitchHz)}"
+                            } else {
+                                tvPitchHz.text = "-- Hz"
+                                tvPitchNote.text = "Nốt: --"
+                            }
+
+                            val (label, colorRes) = when {
+                                dbInt < 40 -> "Yên tĩnh (phòng ngủ / thư viện)" to R.color.accent
+                                dbInt < 60 -> "Vừa phải (văn phòng / nói chuyện)" to R.color.accent_cyan
+                                dbInt < 75 -> "Hơi ồn (quán cà phê / quạt lớn)" to R.color.warn
+                                else -> "Ồn lớn (giao thông / loa mạnh)" to R.color.danger
+                            }
+                            tvDbLabel.text = label
+                            tvDbLabel.setTextColor(ContextCompat.getColor(this, colorRes))
                         }
-                        tvDbLabel.text = label
-                        tvDbLabel.setTextColor(ContextCompat.getColor(this, colorRes))
                     }
                 }
             }
         }.apply { start() }
     }
 
+    private fun updateDbMeasureButtonUi() {
+        if (!::btnToggleMic.isInitialized) return
+        if (isMeasuringDb) {
+            btnToggleMic.text = "Dừng đo dB"
+            btnToggleMic.setBackgroundColor(ContextCompat.getColor(this, R.color.danger))
+        } else {
+            btnToggleMic.text = "Bắt đầu đo dB"
+            btnToggleMic.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
+        }
+    }
+
+    private fun stopMicIfIdle() {
+        if (!isMeasuringDb && !isRecordingNoiseWav && !isAutoCalibratingDb) {
+            stopNoiseMeter()
+        }
+    }
+
+    private fun startDbAutoCalibration() {
+        synchronized(autoCalSamples) { autoCalSamples.clear() }
+        isAutoCalibratingDb = true
+        btnDbAutoCal.text = "Đang lấy mẫu nền (~2s)..."
+        btnDbAutoCal.isEnabled = false
+        startNoiseMeter()
+    }
+
     private fun stopNoiseMeter() {
         if (isRecordingNoiseWav) stopNoiseWavRecording(saveToStorage = true)
+        isMeasuringDb = false
+        isAutoCalibratingDb = false
         isRecordingNoise = false
         try { noiseThread?.join(250) } catch (_: Exception) {}
         noiseThread = null
@@ -1656,8 +1732,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         try { audioRecord?.release() } catch (_: Exception) {}
         audioRecord = null
 
-        btnToggleMic.text = "Bắt đầu đo"
-        btnToggleMic.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
+        updateDbMeasureButtonUi()
+        if (::btnDbAutoCal.isInitialized) {
+            btnDbAutoCal.text = "Tự hiệu chỉnh dB (theo độ ồn nền)"
+            btnDbAutoCal.isEnabled = true
+        }
         if (::tvPitchHz.isInitialized) {
             tvPitchHz.text = "-- Hz"
             tvPitchNote.text = "Nốt: --"
@@ -2227,22 +2306,30 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     // --- TOOLS V5 SETUP: SPEEDOMETER / COUNTER / RANDOM ---
     private fun setupV5Tools() {
         // Noise WAV recorder
+        btnDbAutoCal.setOnClickListener {
+            buzzClick(true)
+            val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                startDbAutoCalibration()
+            } else {
+                pendingDbAutoCal = true
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+
         btnNoiseRecordWav.setOnClickListener {
             buzzClick(false)
             if (isRecordingNoiseWav) {
                 stopNoiseWavRecording(saveToStorage = true)
+                stopMicIfIdle()
             } else {
-                if (!isRecordingNoise) {
-                    val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                    if (granted) {
-                        startNoiseMeter()
-                        startNoiseWavRecording()
-                    } else {
-                        pendingStartNoiseWav = true
-                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                    }
-                } else {
+                val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                if (granted) {
                     startNoiseWavRecording()
+                    startNoiseMeter()
+                } else {
+                    pendingStartNoiseWav = true
+                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }
             }
         }
@@ -2563,7 +2650,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         wavBytesWritten = 0L
 
         if (::btnNoiseRecordWav.isInitialized) {
-            btnNoiseRecordWav.text = "Ghi âm lưu máy (.WAV)"
+            btnNoiseRecordWav.text = "Bắt đầu ghi âm (.WAV)"
             btnNoiseRecordWav.setBackgroundColor(ContextCompat.getColor(this, R.color.btn_secondary))
         }
 

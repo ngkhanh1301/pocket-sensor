@@ -844,6 +844,20 @@
                         android:progress="15"
                         android:progressTint="@color/accent"
                         android:thumbTint="@color/accent" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnDbAutoCal"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:layout_marginTop="10dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="Tự hiệu chỉnh dB (theo độ ồn nền)"
+                        android:textAllCaps="false"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp"
+                        app:backgroundTint="@color/btn_secondary"
+                        app:cornerRadius="10dp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -859,32 +873,11 @@
                         android:layout_height="48dp"
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
-                        android:text="Bắt đầu đo"
+                        android:text="Bắt đầu đo dB"
                         android:textAllCaps="false"
                         android:textColor="@color/text_primary"
                         app:backgroundTint="@color/accent"
                         app:cornerRadius="12dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnNoiseRecordWav"
-                        android:layout_width="match_parent"
-                        android:layout_height="46dp"
-                        android:layout_marginTop="8dp"
-                        android:text="Ghi âm lưu máy (.WAV)"
-                        android:textAllCaps="false"
-                        android:textColor="@color/text_primary"
-                        app:backgroundTint="@color/btn_secondary"
-                        app:cornerRadius="12dp" />
-
-                    <TextView
-                        android:id="@+id/tvNoiseRecStatus"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:gravity="center"
-                        android:text="Lưu tại thư mục Music/Tools/ (không cần quyền mới)"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnResetDb"
@@ -898,6 +891,27 @@
                         app:backgroundTint="@color/btn_secondary"
                         app:cornerRadius="12dp" />
                 </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnNoiseRecordWav"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="10dp"
+                    android:text="Bắt đầu ghi âm (.WAV)"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_primary"
+                    app:backgroundTint="@color/btn_secondary"
+                    app:cornerRadius="12dp" />
+
+                <TextView
+                    android:id="@+id/tvNoiseRecStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:text="Hoạt động độc lập hoặc song song với đo dB • lưu tại Music/Tools/"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <!-- TAB 6: ĐÈN PIN & MÃ MORSE -->
@@ -3066,7 +3080,7 @@
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:paddingHorizontal="12dp"
-                android:text="Thước"
+                android:text="Cân bằng"
                 android:textAllCaps="false"
                 android:textSize="12sp"
                 app:backgroundTint="@color/accent"

@@ -1,6 +1,7 @@
 package com.example.pocketsensor
 
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -42,6 +43,8 @@ class ChessClockActivity : AppCompatActivity() {
     private lateinit var tvP1Time: TextView
     private lateinit var tvP2Moves: TextView
     private lateinit var tvP1Moves: TextView
+    private lateinit var tvP2Hint: TextView
+    private lateinit var tvP1Hint: TextView
     private lateinit var btnPause: TextView
 
     private var vibrator: Vibrator? = null
@@ -113,38 +116,43 @@ class ChessClockActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             rotation = 180f
+            setPadding(dp(16), dp(20), dp(16), dp(20))
             setOnClickListener { onPlayerTap(2) }
         }
         tvP2Time = createClockText()
         tvP2Moves = createMovesText()
+        tvP2Hint = createHintText()
+        p2Area.addView(tvP2Hint)
         p2Area.addView(tvP2Time)
         p2Area.addView(tvP2Moves)
 
-        // Thanh điều khiển giữa
+        // Thanh điều khiển giữa (bố cục rõ ràng, nút bo tròn cân đối)
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#0B1120"))
-            val padV = dp(10)
-            setPadding(dp(12), padV, dp(12), padV)
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#050811"))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
         }
 
-        val btnReset = createBarButton("Đặt lại") { resetClock() }
-        btnPause = createBarButton("Tạm dừng") { togglePause() }
-        val btnExit = createBarButton("Thoát") { finish() }
+        val btnReset = createBarButton("Đặt lại", "#1F2937") { resetClock() }
+        btnPause = createBarButton("Tạm dừng", "#1E293B") { togglePause() }
+        val btnExit = createBarButton("Thoát", "#27171A") { finish() }
 
-        bar.addView(btnReset, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
-        bar.addView(btnPause, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
-        bar.addView(btnExit, LinearLayout.LayoutParams(0, dp(42), 1f))
+        bar.addView(btnReset, LinearLayout.LayoutParams(0, dp(50), 1.0f).apply { marginEnd = dp(8) })
+        bar.addView(btnPause, LinearLayout.LayoutParams(0, dp(50), 1.55f).apply { marginEnd = dp(8) })
+        bar.addView(btnExit, LinearLayout.LayoutParams(0, dp(50), 0.9f))
 
         // Player 1 (Dưới - thẳng)
         p1Area = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
+            setPadding(dp(16), dp(20), dp(16), dp(20))
             setOnClickListener { onPlayerTap(1) }
         }
         tvP1Time = createClockText()
         tvP1Moves = createMovesText()
+        tvP1Hint = createHintText()
+        p1Area.addView(tvP1Hint)
         p1Area.addView(tvP1Time)
         p1Area.addView(tvP1Moves)
 
@@ -155,7 +163,7 @@ class ChessClockActivity : AppCompatActivity() {
     }
 
     private fun createClockText() = TextView(this).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 66f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 72f)
         setTextColor(Color.WHITE)
         gravity = Gravity.CENTER
         typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -165,15 +173,30 @@ class ChessClockActivity : AppCompatActivity() {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         setTextColor(Color.parseColor("#CBD5E1"))
         gravity = Gravity.CENTER
-        setPadding(0, dp(8), 0, 0)
+        setPadding(0, dp(10), 0, 0)
     }
 
-    private fun createBarButton(label: String, onClick: () -> Unit) = TextView(this).apply {
+    private fun createHintText() = TextView(this).apply {
+        text = "Chạm để bắt đầu"
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        setTextColor(Color.parseColor("#94A3B8"))
+        gravity = Gravity.CENTER
+        setPadding(0, 0, 0, dp(6))
+    }
+
+    private fun makePill(bgColorHex: String): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(14).toFloat()
+        setColor(Color.parseColor(bgColorHex))
+    }
+
+    private fun createBarButton(label: String, bgHex: String, onClick: () -> Unit) = TextView(this).apply {
         text = label
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
         setTextColor(Color.WHITE)
         gravity = Gravity.CENTER
-        setBackgroundColor(Color.parseColor("#1F2937"))
+        background = makePill(bgHex)
         setOnClickListener { onClick() }
     }
 
@@ -181,7 +204,6 @@ class ChessClockActivity : AppCompatActivity() {
         if (activePlayer == -1 || isPaused) return
 
         if (activePlayer == 0) {
-            // Chạm bên nào thì chuyển lượt cho bên kia bắt đầu
             activePlayer = if (player == 1) 2 else 1
             if (player == 1) p1Moves++ else p2Moves++
             lastTickRealtimeMs = SystemClock.elapsedRealtime()
@@ -233,28 +255,40 @@ class ChessClockActivity : AppCompatActivity() {
     private fun render() {
         tvP1Time.text = formatTime(p1TimeMs)
         tvP2Time.text = formatTime(p2TimeMs)
-        tvP1Moves.text = "Nước đi: $p1Moves"
-        tvP2Moves.text = "Nước đi: $p2Moves"
-        btnPause.text = if (isPaused) "Tiếp tục" else "Tạm dừng"
+        tvP1Moves.text = "Nước: $p1Moves"
+        tvP2Moves.text = "Nước: $p2Moves"
 
-        val activeGreen = Color.parseColor("#065F46")
-        val lowRed = Color.parseColor("#7F1D1D")
-        val idleDark = Color.parseColor("#111827")
+        val showHint = activePlayer == 0
+        tvP1Hint.visibility = if (showHint) View.VISIBLE else View.INVISIBLE
+        tvP2Hint.visibility = if (showHint) View.VISIBLE else View.INVISIBLE
+
+        btnPause.text = if (isPaused) "Tiếp tục" else "Tạm dừng"
+        btnPause.background = makePill(if (isPaused) "#10B981" else "#1E293B")
+
+        val activeGreen = Color.parseColor("#047857")
+        val lowRed = Color.parseColor("#991B1B")
+        val idleDark = Color.parseColor("#0A0F1C")
+
+        val p1Active = activePlayer == 1 && !isPaused
+        val p2Active = activePlayer == 2 && !isPaused
 
         p1Area.setBackgroundColor(
             when {
                 p1TimeMs == 0L -> lowRed
-                activePlayer == 1 && !isPaused -> if (p1TimeMs < 10_000L) lowRed else activeGreen
+                p1Active -> if (p1TimeMs < 10_000L) lowRed else activeGreen
                 else -> idleDark
             }
         )
         p2Area.setBackgroundColor(
             when {
                 p2TimeMs == 0L -> lowRed
-                activePlayer == 2 && !isPaused -> if (p2TimeMs < 10_000L) lowRed else activeGreen
+                p2Active -> if (p2TimeMs < 10_000L) lowRed else activeGreen
                 else -> idleDark
             }
         )
+
+        tvP1Time.setTextColor(if (p1Active || activePlayer == 0 || p1TimeMs == 0L) Color.WHITE else Color.parseColor("#94A3B8"))
+        tvP2Time.setTextColor(if (p2Active || activePlayer == 0 || p2TimeMs == 0L) Color.WHITE else Color.parseColor("#94A3B8"))
     }
 
     private fun formatTime(ms: Long): String {
