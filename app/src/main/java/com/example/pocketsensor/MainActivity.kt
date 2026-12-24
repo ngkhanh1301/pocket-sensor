@@ -47,12 +47,14 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -87,7 +89,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     // UI Header & Tabs
     private lateinit var tvHeaderTitle: TextView
-    private lateinit var btnKeepScreenOn: MaterialButton
+    private lateinit var mainScrollView: ScrollView
+    private lateinit var btnThemeToggle: MaterialButton
     private lateinit var panels: List<LinearLayout>
     private lateinit var panelHome: LinearLayout
     private lateinit var btnHomeBack: MaterialButton
@@ -436,7 +439,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     // LED state
     private var selectedLedColor = Color.parseColor("#10B981")
 
-    private var keepScreenOn = false
+    private var isDarkMode = true
+    private var savedHomeScrollY = 0
     private var currentTab = -1
 
     private val micPermissionLauncher =
@@ -503,7 +507,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        isDarkMode = prefs.getBoolean("is_dark_mode", true)
+        AppCompatDelegate.setDefaultNightMode(
+            if (isDarkMode) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+        )
         super.onCreate(savedInstanceState)
+        savedHomeScrollY = savedInstanceState?.getInt("saved_home_scroll_y", 0) ?: 0
+        val restoredTab = savedInstanceState?.getInt("saved_current_tab", -1) ?: -1
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
 
@@ -554,7 +564,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }
             }
         })
-        showHome()
+        if (restoredTab >= 0) selectTab(restoredTab) else showHome()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(speedStopReceiver, IntentFilter(SpeedTrackingService.ACTION_BROADCAST_STOP), Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -666,7 +676,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         tvProtDelta = findViewById(R.id.tvProtDelta)
         etToneFreq = findViewById(R.id.etToneFreq)
         btnApplyFreq = findViewById(R.id.btnApplyFreq)
-        btnKeepScreenOn = findViewById(R.id.btnKeepScreenOn)
+        mainScrollView = findViewById(R.id.mainScrollView)
+        btnThemeToggle = findViewById(R.id.btnThemeToggle)
 
         panels = listOf(
             findViewById(R.id.panelLevel),
@@ -953,20 +964,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         setupV5Tools()
 
-        btnKeepScreenOn.setOnClickListener {
-            keepScreenOn = !keepScreenOn
-            if (keepScreenOn) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                btnKeepScreenOn.setBackgroundColor(ContextCompat.getColor(this, R.color.accent))
-                btnKeepScreenOn.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
-                btnKeepScreenOn.text = "Đang sáng"
-            } else {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                btnKeepScreenOn.setBackgroundColor(ContextCompat.getColor(this, R.color.btn_secondary))
-                btnKeepScreenOn.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-                btnKeepScreenOn.text = "Giữ sáng"
-            }
+        updateThemeToggleIcon()
+        btnThemeToggle.setOnClickListener {
             buzzClick(light = true)
+            if (panelHome.visibility == View.VISIBLE) {
+                savedHomeScrollY = mainScrollView.scrollY
+            }
+            isDarkMode = !isDarkMode
+            prefs.edit().putBoolean("is_dark_mode", isDarkMode).apply()
+            AppCompatDelegate.setDefaultNightMode(
+                if (isDarkMode) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+            )
         }
 
         // Level
@@ -1475,6 +1483,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::mainScrollView.isInitialized && ::panelHome.isInitialized && panelHome.visibility == View.VISIBLE) {
+            savedHomeScrollY = mainScrollView.scrollY
+        }
+        outState.putInt("saved_home_scroll_y", savedHomeScrollY)
+        outState.putInt("saved_current_tab", currentTab)
+    }
+
+    private fun updateThemeToggleIcon() {
+        btnThemeToggle.setIconResource(if (isDarkMode) R.drawable.ic_sun else R.drawable.ic_moon)
+    }
+
     private fun showHome() {
         if (currentTab == 5) stopNoiseMeter()
         if (currentTab == 6) {
@@ -1497,6 +1518,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         btnHomeBack.visibility = View.GONE
         tvHeaderTitle.text = "Tools"
         tvHeaderSubtitle.visibility = View.VISIBLE
+        mainScrollView.post {
+            mainScrollView.scrollTo(0, savedHomeScrollY)
+        }
     }
 
     private fun selectTab(index: Int) {
@@ -1513,6 +1537,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             stopF1MediaPlayer()
         }
         if (currentTab == 12 && index != 12 && !speedBackgroundEnabled) stopSpeedTracking()
+
+        if (panelHome.visibility == View.VISIBLE) {
+            savedHomeScrollY = mainScrollView.scrollY
+        }
 
         currentTab = index
         panels.forEachIndexed { i, panel ->
@@ -1545,6 +1573,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         registerSensorsForActiveTab()
         if (index == 15) updateDeviceInfoPanel()
+        mainScrollView.post {
+            mainScrollView.scrollTo(0, 0)
+        }
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
