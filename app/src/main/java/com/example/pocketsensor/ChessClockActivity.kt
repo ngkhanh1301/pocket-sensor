@@ -13,6 +13,7 @@ import android.os.VibratorManager
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import androidx.core.content.ContextCompat
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -130,13 +131,22 @@ class ChessClockActivity : AppCompatActivity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#050811"))
+            setBackgroundColor(ContextCompat.getColor(this@ChessClockActivity, R.color.chess_bg))
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
 
-        val btnReset = createBarButton("Đặt lại", "#1F2937") { resetClock() }
-        btnPause = createBarButton("Tạm dừng", "#1E293B") { togglePause() }
-        val btnExit = createBarButton("Thoát", "#27171A") { finish() }
+        val btnReset = createBarButton("Đặt lại", "#1F2937") { resetClock() }.apply {
+            background = makePillColor(ContextCompat.getColor(this@ChessClockActivity, R.color.chess_idle_bg))
+            setTextColor(ContextCompat.getColor(this@ChessClockActivity, R.color.chess_text))
+        }
+        btnPause = createBarButton("Tạm dừng", "#1E293B") { togglePause() }.apply {
+            background = makePillColor(ContextCompat.getColor(this@ChessClockActivity, R.color.chess_bar_stroke))
+            setTextColor(ContextCompat.getColor(this@ChessClockActivity, R.color.chess_text))
+        }
+        val btnExit = createBarButton("Thoát", "#27171A") { finish() }.apply {
+            background = makePillColor(ContextCompat.getColor(this@ChessClockActivity, R.color.chess_flagged_bg))
+            setTextColor(ContextCompat.getColor(this@ChessClockActivity, R.color.chess_text))
+        }
 
         bar.addView(btnReset, LinearLayout.LayoutParams(0, dp(50), 1.0f).apply { marginEnd = dp(8) })
         bar.addView(btnPause, LinearLayout.LayoutParams(0, dp(50), 1.55f).apply { marginEnd = dp(8) })
@@ -171,7 +181,7 @@ class ChessClockActivity : AppCompatActivity() {
 
     private fun createMovesText() = TextView(this).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-        setTextColor(Color.parseColor("#CBD5E1"))
+        setTextColor(ContextCompat.getColor(this@ChessClockActivity, R.color.chess_text))
         gravity = Gravity.CENTER
         setPadding(0, dp(10), 0, 0)
     }
@@ -179,9 +189,15 @@ class ChessClockActivity : AppCompatActivity() {
     private fun createHintText() = TextView(this).apply {
         text = "Chạm để bắt đầu"
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        setTextColor(Color.parseColor("#94A3B8"))
+        setTextColor(ContextCompat.getColor(this@ChessClockActivity, R.color.chess_text_muted))
         gravity = Gravity.CENTER
         setPadding(0, 0, 0, dp(6))
+    }
+
+    private fun makePillColor(colorInt: Int): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(14).toFloat()
+        setColor(colorInt)
     }
 
     private fun makePill(bgColorHex: String): GradientDrawable = GradientDrawable().apply {
@@ -263,11 +279,18 @@ class ChessClockActivity : AppCompatActivity() {
         tvP2Hint.visibility = if (showHint) View.VISIBLE else View.INVISIBLE
 
         btnPause.text = if (isPaused) "Tiếp tục" else "Tạm dừng"
-        btnPause.background = makePill(if (isPaused) "#10B981" else "#1E293B")
+        btnPause.background = makePillColor(
+            if (isPaused) Color.parseColor("#10B981")
+            else ContextCompat.getColor(this, R.color.chess_bar_stroke)
+        )
+        btnPause.setTextColor(
+            if (isPaused) Color.WHITE
+            else ContextCompat.getColor(this, R.color.chess_text)
+        )
 
         val activeGreen = Color.parseColor("#047857")
         val lowRed = Color.parseColor("#991B1B")
-        val idleDark = Color.parseColor("#0A0F1C")
+        val idleDark = ContextCompat.getColor(this, R.color.chess_bar_bg)
 
         val p1Active = activePlayer == 1 && !isPaused
         val p2Active = activePlayer == 2 && !isPaused
@@ -287,8 +310,8 @@ class ChessClockActivity : AppCompatActivity() {
             }
         )
 
-        tvP1Time.setTextColor(if (p1Active || activePlayer == 0 || p1TimeMs == 0L) Color.WHITE else Color.parseColor("#94A3B8"))
-        tvP2Time.setTextColor(if (p2Active || activePlayer == 0 || p2TimeMs == 0L) Color.WHITE else Color.parseColor("#94A3B8"))
+        tvP1Time.setTextColor(if (p1Active || p1TimeMs == 0L) Color.WHITE else ContextCompat.getColor(this, R.color.chess_text))
+        tvP2Time.setTextColor(if (p2Active || p2TimeMs == 0L) Color.WHITE else ContextCompat.getColor(this, R.color.chess_text))
     }
 
     private fun formatTime(ms: Long): String {

@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.ContextCompat
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -21,29 +22,29 @@ class CompassView @JvmOverloads constructor(
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.parseColor("#0B1120")
+        color = ContextCompat.getColor(context, R.color.canvas_bg)
     }
 
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 5f
-        color = Color.parseColor("#334155")
+        color = ContextCompat.getColor(context, R.color.canvas_stroke)
     }
 
     private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 3f
-        color = Color.parseColor("#64748B")
+        color = ContextCompat.getColor(context, R.color.canvas_tick_muted)
     }
 
     private val majorTickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 5f
-        color = Color.parseColor("#E2E8F0")
+        color = ContextCompat.getColor(context, R.color.canvas_tick)
     }
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#F8FAFC")
+        color = ContextCompat.getColor(context, R.color.canvas_text)
         textSize = 42f
         textAlign = Paint.Align.CENTER
         isFakeBoldText = true
@@ -56,12 +57,12 @@ class CompassView @JvmOverloads constructor(
 
     private val southPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.parseColor("#94A3B8")
+        color = ContextCompat.getColor(context, R.color.canvas_text_muted)
     }
 
     private val centerDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.parseColor("#F8FAFC")
+        color = ContextCompat.getColor(context, R.color.canvas_text)
     }
 
     private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -115,7 +116,7 @@ class CompassView @JvmOverloads constructor(
 
         textPaint.color = Color.parseColor("#EF4444")
         canvas.drawText("B", cx, cy - labelR + fontOffset, textPaint)
-        textPaint.color = Color.parseColor("#F8FAFC")
+        textPaint.color = ContextCompat.getColor(context, R.color.canvas_text)
         canvas.drawText("Đ", cx + labelR, cy + fontOffset, textPaint)
         canvas.drawText("N", cx, cy + labelR + fontOffset, textPaint)
         canvas.drawText("T", cx - labelR, cy + fontOffset, textPaint)

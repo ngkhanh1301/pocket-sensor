@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.ContextCompat
 import java.util.Locale
 import kotlin.math.min
 
@@ -19,11 +20,11 @@ class ScrewGaugeView @JvmOverloads constructor(
     private var labelText: String = "M6"
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#0B1120")
+        color = ContextCompat.getColor(context, R.color.canvas_bg)
     }
 
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#1E293B")
+        color = ContextCompat.getColor(context, R.color.canvas_grid)
         strokeWidth = 2f
     }
 
@@ -44,14 +45,14 @@ class ScrewGaugeView @JvmOverloads constructor(
     }
 
     private val dimensionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#F8FAFC")
+        color = ContextCompat.getColor(context, R.color.canvas_text)
         textSize = 36f
         textAlign = Paint.Align.CENTER
         isFakeBoldText = true
     }
 
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#94A3B8")
+        color = ContextCompat.getColor(context, R.color.canvas_text_muted)
         textSize = 26f
         textAlign = Paint.Align.CENTER
     }

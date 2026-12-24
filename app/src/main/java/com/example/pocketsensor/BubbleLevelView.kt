@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.ContextCompat
 import kotlin.math.hypot
 import kotlin.math.min
 
@@ -22,18 +23,18 @@ class BubbleLevelView @JvmOverloads constructor(
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 4f
-        color = Color.parseColor("#334155")
+        color = ContextCompat.getColor(context, R.color.canvas_stroke)
     }
 
     private val fillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = Color.parseColor("#0B1120")
+        color = ContextCompat.getColor(context, R.color.canvas_bg)
     }
 
     private val crosshairPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2f
-        color = Color.parseColor("#1E293B")
+        color = ContextCompat.getColor(context, R.color.canvas_grid)
     }
 
     private val targetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -81,7 +82,7 @@ class BubbleLevelView @JvmOverloads constructor(
         targetPaint.color = if (isBalanced) {
             Color.parseColor("#10B981")
         } else {
-            Color.parseColor("#475569")
+            ContextCompat.getColor(context, R.color.canvas_tick_muted)
         }
         canvas.drawCircle(cx, cy, targetRadius, targetPaint)
 

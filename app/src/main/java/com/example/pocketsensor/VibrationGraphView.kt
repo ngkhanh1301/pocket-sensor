@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.content.ContextCompat
 
 class VibrationGraphView @JvmOverloads constructor(
     context: Context,
@@ -23,7 +24,7 @@ class VibrationGraphView @JvmOverloads constructor(
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2f
-        color = Color.parseColor("#1E293B")
+        color = ContextCompat.getColor(context, R.color.canvas_grid)
     }
 
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

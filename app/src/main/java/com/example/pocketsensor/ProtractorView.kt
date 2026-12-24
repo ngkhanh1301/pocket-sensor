@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.content.ContextCompat
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -29,28 +30,28 @@ class ProtractorView @JvmOverloads constructor(
     private var baseAngleDeg: Float? = null
 
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#334155")
+        color = ContextCompat.getColor(context, R.color.canvas_stroke)
         style = Paint.Style.STROKE
         strokeWidth = 5f
     }
     private val innerBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#0B1120")
+        color = ContextCompat.getColor(context, R.color.canvas_bg)
         style = Paint.Style.FILL
     }
     private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#475569")
+        color = ContextCompat.getColor(context, R.color.canvas_tick_muted)
         strokeWidth = 2f
     }
     private val medTickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#94A3B8")
+        color = ContextCompat.getColor(context, R.color.canvas_text_muted)
         strokeWidth = 2.5f
     }
     private val majorTickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#F1F5F9")
+        color = ContextCompat.getColor(context, R.color.canvas_text)
         strokeWidth = 3.5f
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#CBD5E1")
+        color = ContextCompat.getColor(context, R.color.canvas_tick)
         textSize = 26f
         textAlign = Paint.Align.CENTER
     }
@@ -79,7 +80,7 @@ class ProtractorView @JvmOverloads constructor(
         isFakeBoldText = true
     }
     private val subReadoutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#94A3B8")
+        color = ContextCompat.getColor(context, R.color.canvas_text_muted)
         textSize = 24f
         textAlign = Paint.Align.CENTER
     }

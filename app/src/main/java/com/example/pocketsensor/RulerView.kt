@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.content.ContextCompat
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -31,7 +32,7 @@ class RulerView @JvmOverloads constructor(
     private var dragTarget: DragTarget = DragTarget.NONE
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#0B1120")
+        color = ContextCompat.getColor(context, R.color.canvas_bg)
     }
 
     private val measureAreaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -40,7 +41,7 @@ class RulerView @JvmOverloads constructor(
     }
 
     private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#E2E8F0")
+        color = ContextCompat.getColor(context, R.color.canvas_tick)
         strokeWidth = 2.5f
     }
 
@@ -55,7 +56,7 @@ class RulerView @JvmOverloads constructor(
     }
 
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#F8FAFC")
+        color = ContextCompat.getColor(context, R.color.canvas_text)
         textSize = 26f
     }
 
@@ -75,7 +76,7 @@ class RulerView @JvmOverloads constructor(
     }
 
     private val markerHandleStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#0B1120")
+        color = ContextCompat.getColor(context, R.color.canvas_bg)
         style = Paint.Style.STROKE
         strokeWidth = 4f
     }
@@ -88,7 +89,7 @@ class RulerView @JvmOverloads constructor(
     }
 
     private val diagBadgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#E60B1120")
+        color = ContextCompat.getColor(context, R.color.canvas_badge_bg)
         style = Paint.Style.FILL
     }
 
@@ -106,12 +107,12 @@ class RulerView @JvmOverloads constructor(
     }
 
     private val readoutBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#EB111827")
+        color = ContextCompat.getColor(context, R.color.canvas_readout_bg)
         style = Paint.Style.FILL
     }
 
     private val readoutStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#334155")
+        color = ContextCompat.getColor(context, R.color.canvas_stroke)
         style = Paint.Style.STROKE
         strokeWidth = 2f
     }
