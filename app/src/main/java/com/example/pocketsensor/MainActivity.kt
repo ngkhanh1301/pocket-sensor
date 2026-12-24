@@ -512,6 +512,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (isDarkMode) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
         )
         super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
         savedHomeScrollY = savedInstanceState?.getInt("saved_home_scroll_y", 0) ?: 0
         val restoredTab = savedInstanceState?.getInt("saved_current_tab", -1) ?: -1
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -971,10 +975,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 savedHomeScrollY = mainScrollView.scrollY
             }
             isDarkMode = !isDarkMode
+            updateThemeToggleIcon()
             prefs.edit().putBoolean("is_dark_mode", isDarkMode).apply()
             AppCompatDelegate.setDefaultNightMode(
                 if (isDarkMode) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
             )
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
         }
 
         // Level
